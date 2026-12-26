@@ -18,6 +18,7 @@ export function setup(app, store) {
   // ---- the room number
   const enter = no => { if (no === N.no && N.status === 'in') return; looking = true; N.no = no; store.set('room', no); N.open(no); app.drawMenu(); };
   box.addEventListener('focus', () => box.select()); box.addEventListener('blur', () => { box.value = N.no; });
+  for (const e of [box, $('myname')]) e.addEventListener('blur', () => scrollTo(0, 0)); // iPhones push the page up for the keyboard and may leave it there
   box.addEventListener('input', () => { const t = box.value.normalize('NFKC').replace(/\D/g, '').replace(/^0+/, '').slice(0, 4); if (t !== box.value) box.value = t; if (t.length === 4) { enter(+t); box.blur(); } });
   box.addEventListener('keydown', e => { if (e.key === 'Enter') box.blur(); });
   app.seeking = () => looking && N.status === 'in' && N.members.length < 2 && !N.base?.trouble && N.clock() - N.inT < SEEK;
@@ -34,8 +35,8 @@ export function setup(app, store) {
   };
   const link = () => { const u = new URL('./', location.href), t = app.terms().tr; u.searchParams.set('room', N.no); if (t) u.searchParams.set('t', CIRCUITS[t].id); u.searchParams.set('openExternalBrowser', 1); return u.href; }; // the last one asks LINE to use the real browser
   $('invite').addEventListener('click', async () => {
-    const url = link(), data = { title: '5.891 賽車', text: `來比一場賽車，我在 ${N.no} 號房，點開就能玩。`, url };
-    if (navigator.share && matchMedia('(pointer:coarse)').matches) try { return await navigator.share(data); } catch (e) { if (e.name === 'AbortError') return; }
+    const url = link(); // only the link: some apps send either the words or the link when they are given both
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) try { return await navigator.share({ title: '5.891 賽車', url }); } catch (e) { if (e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(url); app.ui.toast('連結已複製，貼給朋友', 3000); } catch { app.sheet('邀請朋友', `<p>把這個網址傳給朋友：</p><p class="link">${url.replace(/&/g, '&amp;')}</p>`, [['完成', () => app.close(), 1]]); app.sheetBack = () => app.close(); }
   });
 
