@@ -13,7 +13,7 @@ import { UI, fmt, sgn } from './ui.js';
 import { Net, cleanName } from './net.js';
 import { loadData } from './data.js';
 import { buildSky, loadImage, texture, U, mat, dropImages, fetchImages } from './gfx/light.js';
-import { Post, STORE } from './gfx/post.js';
+import { Post, STORE, slim } from './gfx/post.js';
 import { CIRCUITS, fetchCircuit } from './circuits.js';
 import { Scenery, SceneryKit } from './gfx/scenery.js';
 import { Pieces } from './gfx/pieces.js';
@@ -50,7 +50,7 @@ class Game {
   // the stored best lap; one that no car could have driven came from an old counting error
   bestLap(i = this.place.i) { const b = store.get(this.key('best', i), null); return b && b.t > CIRCUITS[i].km * 11.5 ? b : null; }
   constructor() {
-    this.cfg = { track: 0, mode: 'race', laps: 2, level: 1, team: 0, hold: 'land', steer: 'slide', sens: 1, gas: 'hand', ez: 2, sa: 2, ba: 1, tc: 1, abs: 1, esc: 1, line: 1, gear: 'auto', sound: 1, quality: 'auto', meter: 0, trig: 'bin', rum: 1, mir: 1, view: 0, ...store.get('cfg', {}) }; const c = this.cfg; if (store.get('cfg', { ez: 2 }).ez === undefined) Object.assign(c, EASE[2]); if (!OPT.track.includes(c.track)) c.track = 0; if (!MODE[c.mode]) c.mode = 'race'; if (Q.has('t')) c.track = Math.max(0, CIRCUITS.findIndex(q => q.id === Q.get('t')));
+    this.cfg = { track: 0, mode: 'race', laps: 2, level: 1, team: 0, hold: 'land', steer: 'slide', sens: 1, gas: 'hand', ez: 2, sa: 2, ba: 1, tc: 1, abs: 1, esc: 1, line: 1, gear: 'auto', sound: 1, quality: 'auto', fps: 0, meter: 0, trig: 'bin', rum: 1, mir: 1, view: 0, ...store.get('cfg', {}) }; const c = this.cfg; if (store.get('cfg', { ez: 2 }).ez === undefined) Object.assign(c, EASE[2]); if (!OPT.track.includes(c.track)) c.track = 0; if (!MODE[c.mode]) c.mode = 'race'; if (Q.has('t')) c.track = Math.max(0, CIRCUITS.findIndex(q => q.id === Q.get('t')));
     this.state = 'load'; this.vp = { w: 1, h: 1, rot: false }; this.pace = new Pace(); this.time = 0; this.sound = new Sound(); this.net = new Net(); this.pad = new Pad(); this.padOn = false; this.pick = null; this.lamps = [...document.querySelectorAll('.lamps i')];
   }
   save() { store.set('cfg', this.cfg); }
@@ -66,7 +66,7 @@ class Game {
     this.ui = new UI(); this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(50, 1, .15, 9000); this.cam.layers.enable(1); this.rig = new Rig(this.cam); this.shadow = new CarShadow(r); this.scene.add(buildSky(r, files.sky)); await this.breathe();
     this.skit = new SceneryKit(r, files); this.skit.contact.value = texture(contact, { wrap: THREE.ClampToEdgeWrapping }); this.buildLine(); this.buildLamps(); this.settle(first); part[1] = .7; prog(); await this.breathe();
     const kit = this.kit = new CarKit(bin, head); TEAMS.forEach((l, i) => kit.setLivery(i, l)); this.makeTyreTexture(); this.makeWheelScreen(); this.field = new CarField(kit, decal, texture(decalImg, { aniso: 8 }), 8); this.scene.add(this.field.group); this.fx = new Effects(this.skit.T.noise); this.scene.add(this.fx.group);
-    this.post = new Post(r); this.watchChip(); this.pace.onSize = () => { this.resize(); this.keepPace(); }; this.pace.onLevel = () => { this.applyLevel(); this.keepPace(); }; this.applyQuality(); this.ui.show('meter', !!this.cfg.meter); this.input = new Input(this, { steer: $('steer'), rail: document.querySelector('.rail'), knob: $('knob'), left: $('aleft'), right: $('aright'), pedals: $('pedals'), brake: $('brake'), gas: $('gas') }, this.pad); this.bind(); this.layout();
+    this.post = new Post(r); this.watchChip(); this.pace.onSize = () => { this.resize(); this.keepPace(); }; this.pace.onLevel = () => { this.applyLevel(); this.keepPace(); }; this.pace.onRate = () => this.keepPace(); this.applyQuality(); this.ui.show('meter', !!this.cfg.meter); this.input = new Input(this, { steer: $('steer'), rail: document.querySelector('.rail'), knob: $('knob'), left: $('aleft'), right: $('aright'), pedals: $('pedals'), brake: $('brake'), gas: $('gas') }, this.pad); this.bind(); this.layout();
     const N = this.net; N.name = cleanName(store.get('name', '')); N.team = this.cfg.team; N.opt = { laps: 3, ai: 1, ty: 0, ...store.get('netopt', {}), tr: this.cfg.track }; N.side = this.cfg.side ?? 0; N.place = this.place.i; N.onChange = () => { if (this.state === 'menu') { clearTimeout(this.menuQ); this.menuQ = setTimeout(() => this.state === 'menu' && this.drawMenu(), 30); } }; N.onRace = R => this.beginNet(R); N.onTeam = t => { this.cfg.team = t; }; $('myname').addEventListener('input', e => { N.name = cleanName(e.target.value); store.set('name', N.name); N.put({ n: N.name }); }); $('myname').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); }); setup(this, store);
     this.toMenu(true); if (this.cfg.mode === 'net') N.open(); this.frame(0, true); this.warm(); this.frame(0, true); this.tryDraws(); dropImages(); part[1] = 1; prog(); await this.breathe(); $('load').classList.add('off'); setTimeout(() => $('load').remove(), 700); this.again(); if (!Q.has('still')) requestAnimationFrame(t => this.loop(t)); window.ready = 1;
   }
@@ -88,7 +88,7 @@ class Game {
     } catch (e) { $('gl').classList.remove('dim'); if (tk !== this.openN) return; console.error(e); this.coming = null; this.missed = i; if (this.state === 'menu') this.drawMenu(); }
   }
   breathe() { return new Promise(r => setTimeout(r, 0)); }
-  watchChip() { const P = this.pace; this.gauge = new Gauge(this.r.getContext(), ms => P.measured(ms), () => P.hasty); P.wall = this.gauge.wall; P.strong = !P.wall && matchMedia('(pointer:fine)').matches; }
+  watchChip() { const P = this.pace; this.gauge = new Gauge(this.r.getContext(), ms => P.measured(ms), () => P.hasty); P.wall = this.gauge.wall; P.serial = P.wall && /Apple/.test(navigator.vendor); }
   fail(m) { $('lmsg') ? ($('lmsg').textContent = m, $('load')?.classList.remove('off')) : this.ui?.toast(m, 60000); this.dead = true; }
 
   // ---- page geometry. The whole app can be turned by 90 degrees so that a portrait-locked phone can be held sideways.
@@ -102,11 +102,13 @@ class Game {
   suit() { const q = this.cfg.quality, P = this.pace; P.fits(Math.min(window.devicePixelRatio || 1, 3) * (Q.has('dpr') ? +Q.get('dpr') : 1), this.vp.w * this.vp.h); if (q !== 'auto') P.size = q === 'high' ? P.top : q === 'mid' ? P.start * .86 : P.low * .85; this.resize(); }
   // what the setting asks for. 'auto' starts where this device ended up last time
   applyQuality() {
-    const q = this.cfg.quality, P = this.pace, kept = store.get('pace', null); this.suit(); P.auto = q === 'auto' && !Q.has('still'); P.cap = 9; P.capN = 0;
+    const q = this.cfg.quality, P = this.pace, kept = store.get('pace', null); this.suit(); P.auto = !Q.has('still'); P.free = q === 'auto'; P.brisk = this.cfg.fps !== 60; P.cap = 9; P.capN = 0; if (kept?.dpr === P.dpr) { P.boost = kept.boost ?? .6; if (kept.run) P.wait = 0; }
     if (q === 'auto') P.size = kept && kept.dpr === P.dpr ? clamp(kept.size, P.floor, P.top) : P.start; P.level = q === 'low' ? 0 : q === 'auto' && kept && kept.dpr === P.dpr ? clamp(kept.level | 0, 0, 2) : 2; this.applyLevel(); P.pause(60);
   }
   // 2 everything, 1 a shorter view, 0 also without motion blur and with coarser edges
-  applyLevel() { const l = this.lv = this.pace.level; this.post.configure({ samples: l ? 4 : 2, blur: l > 0, bloom: true }); this.setReach(l); this.resize(); }
+  applyLevel() { this.drawn = null; const l = this.lv = this.pace.level; this.post.configure({ samples: l && !this.pace.lean ? 4 : 2, blur: l > 0, bloom: true }); this.setReach(l); this.resize(); }
+  // all pictures that the screen can show, or an even sixty
+  applyRate() { const P = this.pace; P.brisk = this.cfg.fps !== 60; P.wait = 0; P.waitN = 4; if (!P.brisk && P.fast) { P.calm(); P.wait = 0; P.waitN = 4; } this.keepPace(); }
   resize() { this.sized = false; }
   // The picture on the page always has the pixels of the screen. What changes with the load is the size the scene is drawn at before it is fitted to them.
   fit() {
@@ -131,7 +133,7 @@ class Game {
   }
 
   // everything that was drawn once at the start is drawn again on the new graphics context
-  async regain() { await fetchImages(); this.watchChip(); this.skit.remake(); this.scene.getObjectByName('sky').userData.remake(); this.sKey = ''; this.lost = false; this.frame(0, true); this.warm(); this.frame(0, true); this.tryDraws(); dropImages(); this.again(); }
+  async regain() { await fetchImages(); this.watchChip(); this.applyLevel(); this.rrt?.dispose(); this.rc = null; this.skit.remake(); this.scene.getObjectByName('sky').userData.remake(); this.sKey = ''; this.lost = false; this.frame(0, true); this.warm(); this.frame(0, true); this.tryDraws(); dropImages(); this.again(); }
 
   // ---- small generated textures
   // sidewall print: brand in white, compound colour in red channel only (the shader tints it per car)
@@ -296,13 +298,15 @@ class Game {
   resume() { this.close(); this.aside = false; if (this.online) return; this.state = this.was; this.last = performance.now(); this.sound.setOn(!!this.cfg.sound); }
   sheet(title, html, btns, wide) { this.sheetBack = this.padBack = this.padEl = null; $('sheet').classList.toggle('wide', !!wide); $('sh').textContent = title; $('sbody').innerHTML = html; const b = $('sbtn'); b.textContent = ''; for (const [t, f, m] of btns) { const e = document.createElement('button'); e.textContent = t; if (m) e.className = 'main'; e.addEventListener('click', () => { this.sound.start(); f(); }); b.append(e); } $('app').classList.add('veil'); this.ui.show('sheet', true); $('sheet').querySelector('.in').scrollTop = 0; this.choose(this.padOn ? this.first() : null); }
   openSettings(back) {
-    const D = [['ez', '操作難度', [[2, '簡單'], [1, '標準'], [0, '困難']], '簡單：車子會幫忙轉彎和煞車，抓地力高一點，開出賽道也比較不會失控。標準：幫得比較少。困難：轉向和煞車都靠自己。下面每一項還可以單獨改。'], ['sa', '轉向輔助', [[2, '強'], [1, '標準'], [0, '關']], '標準：過彎時幫你補上不夠的方向，放手會自己順著路走，但急彎還是要你轉。強：車子會自己沿著賽道走，你只要決定靠哪一邊。'], ['ba', '煞車輔助', [[1, '開'], [0, '關']], '進彎前車速太快會自動收油煞車，這時煞車踏板會亮。它煞得比較保守，想跑更快可以關掉。'], ['steer', '轉向方式', [['slide', '滑動'], ['tap', '按鍵']], '滑動：手指在滑軌上的位置，就是方向盤打的角度。按鍵：按哪邊就轉哪邊。'], ['sens', '轉向靈敏度', [[.75, '低'], [1, '中'], [1.35, '高']]], ['gas', '油門', [['hand', '手動'], ['auto', '自動']], '自動油門只需要操作方向和煞車。'], ['gear', '換檔', [['auto', '自動'], ['hand', '手動']], '手動：用踏板上方的＋、−換檔，手把用 RB、LB。'], ['tc', '循跡控制', [[1, '開'], [0, '關']], '關掉後，低檔全油門容易打滑。'], ['abs', '防鎖死煞車', [[1, '開'], [0, '關']], '關掉後，煞車踩下去輪胎會鎖死，方向也會跟著失靈。'], ['esc', '車身穩定', [[1, '開'], [0, '關']], '關掉後，車尾比較容易甩出去。'], ['mir', '後視鏡', [[1, '開'], [0, '關']]], ['line', '行車線', [[2, '全程'], [1, '煞車區'], [0, '關閉']]], ['sound', '聲音', [[1, '開'], [0, '關']]], ['quality', '畫質', [['auto', '自動'], ['high', '高'], ['mid', '中'], ['low', '低']], '自動：先顧順暢，再盡量畫得清楚。'], ['meter', '效能顯示', [[1, '開'], [0, '關']], '在畫面上方顯示每秒幾格、掉了多少、3D 畫面的大小，以及程式和顯示晶片畫一格各要幾毫秒。']];
+    const D = [['ez', '操作難度', [[2, '簡單'], [1, '標準'], [0, '困難']], '簡單：車子會幫忙轉彎和煞車，抓地力高一點，開出賽道也比較不會失控。標準：幫得比較少。困難：轉向和煞車都靠自己。下面每一項還可以單獨改。'], ['sa', '轉向輔助', [[2, '強'], [1, '標準'], [0, '關']], '標準：過彎時幫你補上不夠的方向，放手會自己順著路走，但急彎還是要你轉。強：車子會自己沿著賽道走，你只要決定靠哪一邊。'], ['ba', '煞車輔助', [[1, '開'], [0, '關']], '進彎前車速太快會自動收油煞車，這時煞車踏板會亮。它煞得比較保守，想跑更快可以關掉。'], ['steer', '轉向方式', [['slide', '滑動'], ['tap', '按鍵']], '滑動：手指在滑軌上的位置，就是方向盤打的角度。按鍵：按哪邊就轉哪邊。'], ['sens', '轉向靈敏度', [[.75, '低'], [1, '中'], [1.35, '高']]], ['gas', '油門', [['hand', '手動'], ['auto', '自動']], '自動油門只需要操作方向和煞車。'], ['gear', '換檔', [['auto', '自動'], ['hand', '手動']], '手動：用踏板上方的＋、−換檔，手把用 RB、LB。'], ['tc', '循跡控制', [[1, '開'], [0, '關']], '關掉後，低檔全油門容易打滑。'], ['abs', '防鎖死煞車', [[1, '開'], [0, '關']], '關掉後，煞車踩下去輪胎會鎖死，方向也會跟著失靈。'], ['esc', '車身穩定', [[1, '開'], [0, '關']], '關掉後，車尾比較容易甩出去。'], ['mir', '後視鏡', [[1, '開'], [0, '關']]], ['line', '行車線', [[2, '全程'], [1, '煞車區'], [0, '關閉']]], ['sound', '聲音', [[1, '開'], [0, '關']]], ['quality', '畫質', [['auto', '自動'], ['high', '高'], ['mid', '中'], ['low', '低']], '自動：先顧順暢，再盡量畫得清楚。'], ['fps', '每秒格數', [[0, '螢幕上限'], [60, '60']], '螢幕上限：螢幕給多少就跑多少，撐不住會自動退回 60 左右。比較耗電，手機也會比較燙。' + this.rateNote()], ['meter', '效能顯示', [[1, '開'], [0, '關']], '在畫面上方顯示每秒幾格、掉了多少、3D 畫面的大小，以及程式和顯示晶片畫一格各要幾毫秒。']];
     const done = () => { if (back === 'pause') { if (!this.online) this.state = this.was; this.pause(); } else this.close(); };
     this.sheet('操作與設定', this.rows(D) + '<p class="credit">四條賽道的中線來自 TUMFTM racetrack-database（LGPL-3.0），原始資料 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 貢獻者。高低差與行車線參考 TracingInsights 整理的 2025 年排位資料，周圍的看台與樹木是示意。樹木用 ez-tree（MIT）產生，數字字體是 Sofia Sans（OFL）。車隊與贊助商都是虛構的。' + (TEXT.more || '') + '</p>', [['完成', done, 1], ['手把', () => this.openPad(back, 1)]]); this.sheetBack = done; this.wire(D, back); if (this.padOn) this.choose(this.choices()[0]);
   }
+  // what the browser really hands out, and how to get more of it on an iPhone
+  rateNote() { const hz = Math.round(1000 / this.pace.P), ios = /iP(hone|ad|od)/.test(navigator.platform) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1; return `目前這個瀏覽器給 ${hz}Hz。` + (ios && hz < 100 && TEXT.fast ? TEXT.fast : ''); }
   // rows of choices in a sheet
   rows(D) { return D.map(([k, n, o, h]) => `<div class="set"><span>${n}</span><div class="seg">${o.map(([v, t], i) => `<button data-k="${k}" data-i="${i}" class="${this.cfg[k] === v ? 'on' : ''}">${t}</button>`).join('')}</div>${h ? `<small>${h}</small>` : ''}</div>`).join(''); }
-  wire(D, back) { $('sbody').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; const d = D.find(x => x[0] === b.dataset.k), v = d[2][+b.dataset.i][0]; this.cfg[d[0]] = v; if (d[0] === 'ez') Object.assign(this.cfg, EASE[v]); this.save(); for (const x of $('sbody').querySelectorAll('button[data-k]')) { const q = D.find(y => y[0] === x.dataset.k); x.classList.toggle('on', q[2][+x.dataset.i][0] === this.cfg[q[0]]); } if (d[0] === 'quality') this.applyQuality(); if (d[0] === 'meter') this.ui.show('meter', !!v); if (back === 'pause') this.applyControls(); }; }
+  wire(D, back) { $('sbody').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; const d = D.find(x => x[0] === b.dataset.k), v = d[2][+b.dataset.i][0]; this.cfg[d[0]] = v; if (d[0] === 'ez') Object.assign(this.cfg, EASE[v]); this.save(); for (const x of $('sbody').querySelectorAll('button[data-k]')) { const q = D.find(y => y[0] === x.dataset.k); x.classList.toggle('on', q[2][+x.dataset.i][0] === this.cfg[q[0]]); } if (d[0] === 'quality') this.applyQuality(); if (d[0] === 'fps') this.applyRate(); if (d[0] === 'meter') this.ui.show('meter', !!v); if (back === 'pause') this.applyControls(); }; }
   setView() { this.rig.mode = VIEWS[this.cfg.view]; this.rig.cut(); $('app').classList.toggle('ck', this.rig.mode === 'cockpit'); }
   nextView() { this.cfg.view = (this.cfg.view + 1) % VIEWS.length; this.setView(); this.save(); this.ui.toast(['追車視角', '遠距視角', '車頂視角', '座艙視角'][this.cfg.view], 1000); }
   putBack() { const p = this.sim.player; if (this.state !== 'run') return; this.sim.rescue(p); p.lap.valid = false; this.backT = 0; }
@@ -317,9 +321,15 @@ class Game {
     if (this.dead) return; requestAnimationFrame(q => this.loop(q)); this.pad.poll(t); this.padShow(); this.tire(t);
     // behind a sheet nothing needs to be smooth, and in the pause nothing moves at all: the phone may cool down
     const rest = this.state === 'pause' ? 130 : this.ui.el.sheet.hidden ? 0 : 30; let ms = t - this.last; if (ms < Math.max(1, rest)) return; if (rest) { this.pace.raf = this.pace.last = t; this.pace.pause(20); ms = Math.min(ms, 50); } else if (!(ms = this.pace.tick(t))) return;
-    this.last = t; if (this.lost) return; const t0 = performance.now(); this.frame(ms / 1000); if (!rest) this.pace.spent(performance.now() - t0); this.feel(t); if (this.cfg.meter && (this.mt = (this.mt || 0) + 1) % 30 === 0) this.meter(t);
+    this.last = t; if (this.lost) return; if (this.pace.ahead && !rest) this.overlap(ms / 1000); else { const t0 = performance.now(); this.frame(ms / 1000); if (!rest) this.pace.spent(performance.now() - t0); } this.feel(t); if (this.cfg.meter && (this.mt = (this.mt || 0) + 1) % 30 === 0) this.meter(t);
   }
-  keepPace() { if (this.pace.auto) store.set('pace', { dpr: this.pace.dpr, size: +this.pace.size.toFixed(2), level: this.pace.level }); }
+  // shows the picture that is waiting and begins the next one as soon as this refresh is over (see Pace.ahead)
+  overlap(dt) {
+    if (this.due) return; const t0 = performance.now(); this.gauge.begin(); if (this.drawn) this.show(); this.drawn = null; const a = performance.now() - t0; this.due = () => {
+      this.due = null; if (this.dead || this.lost) return; const t1 = performance.now(); this.apart = true; try { this.frame(dt); } finally { this.apart = false; } this.r.getContext().flush(); this.gauge.end(t0); this.pace.spent(a + performance.now() - t1);
+    }; if (!this.bell) { this.bell = new MessageChannel(); this.bell.port1.onmessage = () => this.due?.(); } this.bell.port2.postMessage(0);
+  }
+  keepPace() { const P = this.pace; if (P.auto && P.free) store.set('pace', { dpr: P.dpr, size: +P.size.toFixed(2), level: P.level, run: P.fast ? 1 : 0, boost: +P.boost.toFixed(2) }); }
   // read-out for judging a device: pictures per second, share of late ones, size of the scene in pixels, ms of script and of the graphics chip, refresh rate, chip
   meter(t) {
     const P = this.pace, f = this.mf ? 30000 / (t - this.mf) : 0; this.mf = t; if (this.chip === undefined) { const gl = this.r.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); this.chip = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).replace(/^ANGLE \(|, ?(D3D|OpenGL|Vulkan|Unspecified)[^)]*\)?$|\(TM\)|\(R\)| \(0x\w+\)|Direct3D.*$/g, '').replace(/^[^,]+, /, '').trim().slice(0, 34); }
@@ -417,8 +427,8 @@ class Game {
   // The view straight back from the car, without the car itself: for the mirror at the top of the screen and, from the driver's seat, for
   // the glass of the car's own mirrors. It is drawn for every picture like everything else, but small, and small things far away are left out.
   mirrors(S, f, seat) {
-    const r = this.r, F = this.field, B = F.pose(S.player, this.rb || (this.rb = new THREE.Matrix4())); if (!this.rc) { this.rc = new THREE.PerspectiveCamera(12.14, 5, .6, 1500); this.rc.matrixAutoUpdate = false; this.rrt = new THREE.WebGLRenderTarget(600, 120, { ...STORE, samples: 4, resolveDepthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.rm = new THREE.Matrix4().makeRotationX(-.028).setPosition(0, 1.02, -1.2); }
-    const m = clamp(Math.round((this.mbox?.w || 260) * this.pace.size * .22), 60, 144); if (Math.abs(m - this.rrt.height) > 6) this.rrt.setSize(m * 5, m); // as many pixels as the glass has room for
+    const r = this.r, F = this.field, B = F.pose(S.player, this.rb || (this.rb = new THREE.Matrix4())); if (!this.rc) { this.rc = new THREE.PerspectiveCamera(12.14, 5, .6, 1500); this.rc.matrixAutoUpdate = false; this.rrt = slim(r, new THREE.WebGLRenderTarget(600, 120, { ...STORE, samples: 4, resolveDepthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })); this.rm = new THREE.Matrix4().makeRotationX(-.028).setPosition(0, 1.02, -1.2); }
+    const m = clamp(Math.round((this.mbox?.w || 260) * this.pace.size * .22), 60, 144); if (Math.abs(m - this.rrt.height) > 6) { this.rrt.setSize(m * 5, m); slim(r, this.rrt); } // as many pixels as the glass has room for
     const c = this.rc; c.matrix.multiplyMatrices(B, this.rm); c.position.setFromMatrixPosition(c.matrix); c.updateMatrixWorld(true); const eye = U.uCam.value, on = U.uShadowOn.value;
     F.update(S.cars, 0, this.scenery, c, f, true); eye.copy(c.position); U.uShadowOn.value = 0; this.kit.rear.value = null; this.kit.rearOn.value = 0; Pieces.near = .5; r.setRenderTarget(this.rrt); r.clear(true, true, false); r.render(this.scene, c); Pieces.near = 1; eye.copy(this.cam.position); U.uShadowOn.value = on; this.kit.rear.value = this.rrt.texture; this.kit.rearOn.value = seat ? 1 : 0;
   }
@@ -430,10 +440,15 @@ class Game {
     const T = this.track, W = this.world, i = p.loc.i, g = T.grade[i], b = T.bank[i], tx = T.tx[i], tz = T.tz[i], l = Math.hypot(1, g, b), c = cam.position, n = (c.x - T.x[i]) * tz - (c.z - T.z[i]) * tx, a = (c.x - T.x[i]) * tx + (c.z - T.z[i]) * tz, h = c.y - (T.y[i] + a * g + n * b); u.uCamP.value.copy(c);
     u.uG.value.set((-g * tx - b * tz) / l, 1 / l, (-g * tz + b * tx) / l, Math.max(.3, h / l)); let L = 0, R = 0; for (let q = 0; q < 60; q += 20) { const k = (i + q) % T.N; L += T.wl[k] + W.barrier(0, k); R += T.wr[k] + W.barrier(1, k); } u.uW.value.set(tz, -tx, clamp(L / 3 - n + 1.5, 5, 60), clamp(R / 3 + n + 1.5, 5, 60));
   }
-  render(dt) {
-    const r = this.r, cam = this.cam, S = this.sim, p = S.player; U.uCam.value.copy(cam.position); this.kit.ground.value = p ? p.hz : 0; const f = this.sv || (this.sv = new THREE.Vector3()); f.set(p.x + Math.sin(p.yaw) * 4, p.hz, p.z + Math.cos(p.yaw) * 4); r.info.reset(); const seat = this.lv > 0 && (this.rig.mode === 'cockpit' || this.rig.mode === 'roof') && ['run', 'lights', 'done', 'pause'].includes(this.state), top = this.glassOn, mir = seat || top; this.kit.rearOn.value = seat ? 1 : 0; this.gauge.begin(); if (mir) this.mirrors(S, f, seat); this.field.update(S.cars, dt, this.scenery, cam, f); this.shadow.renderScene(f, this.field.shadow); r.setRenderTarget(this.post.rt); r.clear(true, true, false); r.render(this.scene, cam);
-    const u = this.post.uni, vp = this.vpm || (this.vpm = new THREE.Matrix4()); vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); u.uInv.value.copy(vp).invert(); this.lay(u, cam, p); if (this.prevVP) u.uPrev.value.copy(this.prevVP); else { this.prevVP = new THREE.Matrix4(); u.uPrev.value.copy(vp); } u.uBlur.value = ['run', 'done'].includes(this.state) && this.lv > 0 && dt > 0 ? Math.min(1, .0085 / dt) : 0; if (this.rig.first) u.uBlur.value = 0; this.prevVP.copy(vp); u.uTime.value = this.time % 10; this.post.finish();
-    if (top) { const b = this.mbox || (this.mbox = this.box($('mirror'))); if (b.w) this.post.inset(this.rrt.texture, b, this.rw / this.vp.w, this.rw, this.rh); else this.mbox = null; } this.gauge.end();
+  // draw the scene and show it, or, with apart set, leave it for the next refresh
+  render(dt) { if (this.apart) this.drawn = this.draw(dt); else { this.gauge.begin(); this.drawn = this.draw(dt); this.show(); this.drawn = null; this.gauge.end(); } }
+  draw(dt) {
+    const r = this.r, cam = this.cam, S = this.sim, p = S.player; U.uCam.value.copy(cam.position); this.kit.ground.value = p ? p.hz : 0; const f = this.sv || (this.sv = new THREE.Vector3()); f.set(p.x + Math.sin(p.yaw) * 4, p.hz, p.z + Math.cos(p.yaw) * 4); r.info.reset(); const seat = this.lv > 0 && (this.rig.mode === 'cockpit' || this.rig.mode === 'roof') && ['run', 'lights', 'done', 'pause'].includes(this.state), top = this.glassOn, mir = seat || top; this.kit.rearOn.value = seat ? 1 : 0; const half = mir && this.pace.step < 9.5; this.turn = half && !this.turn; // above a hundred pictures a second, mirror and sun shadow take turns
+    if (mir && (!half || this.turn)) this.mirrors(S, f, seat); this.field.update(S.cars, dt, this.scenery, cam, f); this.shadow.renderScene(f, this.field.shadow, this.turn); r.setRenderTarget(this.post.rt); r.clear(true, true, false); r.render(this.scene, cam);
+    const u = this.post.uni, vp = this.vpm || (this.vpm = new THREE.Matrix4()); vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); u.uInv.value.copy(vp).invert(); this.lay(u, cam, p); if (this.prevVP) u.uPrev.value.copy(this.prevVP); else { this.prevVP = new THREE.Matrix4(); u.uPrev.value.copy(vp); } u.uBlur.value = ['run', 'done'].includes(this.state) && this.lv > 0 && dt > 0 ? Math.min(1, .0085 / dt) : 0; if (this.rig.first) u.uBlur.value = 0; this.prevVP.copy(vp); u.uTime.value = this.time % 10; return { top };
+  }
+  show() {
+    this.post.finish(); if (this.drawn.top) { const b = this.mbox || (this.mbox = this.box($('mirror'))); if (b.w) this.post.inset(this.rrt.texture, b, this.rw / this.vp.w, this.rw, this.rh); else this.mbox = null; }
   }
 }
 const game = window.game = new Game(); game.boot().catch(e => { console.error(e); game.fail('賽道檔案沒有載入完成。請確認網路後重新開啟這一頁。'); });

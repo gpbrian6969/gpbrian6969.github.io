@@ -7,6 +7,7 @@ export const TEXT = {
   none: '這個瀏覽器不能連線對戰。用 Safari 或 Chrome 打開這個網址再試。',
   lost: '連不上網路。確認網路正常後，按「重新連線」。',
   alone: '房間裡只有你。按「邀請朋友」把連結傳給他，他點開就會進到這個房間。',
+  fast: '螢幕是 120Hz 的 iPhone 和 iPad 要跑滿，先到系統的「設定 → App → Safari → 進階 → 功能旗標」，關掉「Prefer Page Rendering Updates near 60fps」，再把 Safari 關掉重開。',
   more: '<a href="https://github.com/gpbrian6969/gpbrian6969.github.io" target="_blank" rel="noopener">程式碼與授權條款</a>',
 };
 const $ = id => document.getElementById(id), valid = n => Number.isInteger(n) && n >= 1000 && n <= 9999, SEEK = 9000;

@@ -11,6 +11,13 @@ const TONE = /* glsl */`
 // Ten bits a colour in the form that stow() in light.js makes, and four bytes a pixel: half of what half floats take, on the way out and back in.
 export const STORE = { format: THREE.RGBAFormat, type: 'UNSIGNED_INT_2_10_10_10_REV', internalFormat: 'RGB10_A2' };
 const OPEN = 'vec3 open(vec3 e){ e=min(e*e,.9985); return e/(1.-e)*8.; }\n';
+// A smoothed picture needs a depth buffer only while it is drawn. The library gives one to the finished copy as well, and a phone would read and
+// write that for every picture. It also reads the old copy back before painting it over; clearing it first spares that.
+export function slim(r, t) {
+  r.initRenderTarget(t); const q = r.properties.get(t), gl = r.getContext(); if (!q.__webglMultisampledFramebuffer || !q.__webglDepthbuffer) return t;
+  r.state.bindFramebuffer(gl.FRAMEBUFFER, q.__webglFramebuffer); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null); r.state.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteRenderbuffer(q.__webglDepthbuffer); q.__webglDepthbuffer = undefined;
+  if (!Object.hasOwn(gl, 'blitFramebuffer')) { const copy = gl.blitFramebuffer; gl.blitFramebuffer = function (...a) { gl.clear(gl.COLOR_BUFFER_BIT); copy.apply(gl, a); }; } return t;
+}
 export class Post {
   constructor(renderer) {
     this.r = renderer; this.q = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), null); this.q.frustumCulled = false;
@@ -66,7 +73,7 @@ export class Post {
     w = Math.max(16, Math.round(w)); h = Math.max(16, Math.round(h)); if (w === this.w && h === this.h && W === this.W && H === this.H) return; const again = w !== this.w || h !== this.h; this.w = w; this.h = h; this.W = W; this.H = H; const lin = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     if (again) {
       this.rt?.dispose(); this.rts.forEach(r => r.dispose()); this.rts = [];
-      this.rt = new THREE.WebGLRenderTarget(w, h, { ...STORE, ...lin, samples: this.opt.samples, depthBuffer: true, resolveDepthBuffer: false });
+      this.rt = slim(this.r, new THREE.WebGLRenderTarget(w, h, { ...STORE, ...lin, samples: this.opt.samples, depthBuffer: true, resolveDepthBuffer: false }));
       // The glow is worked out on small pictures of the same size on every device, so that it looks the same everywhere
       let b = Math.min(h >> 2, 196), a = Math.round(b * w / h); for (let i = 0; i < 4 && a > 4 && b > 4; i++) { this.rts.push(new THREE.WebGLRenderTarget(a, b, { type: THREE.HalfFloatType, depthBuffer: false })); a >>= 1; b >>= 1; }
       this.uni.uRes.value.set(w, h);
