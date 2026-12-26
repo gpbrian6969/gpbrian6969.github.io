@@ -15,7 +15,7 @@ export class Pieces extends THREE.Mesh {
     if (this.all) for (let i = 0; i < this.n; i++) K[k++] = i;
     else {
       const e = VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements; for (let a = 0; a < 3; a++) for (let s = 0; s < 2; s++) { const q = (a * 2 + s) * 4, g = s ? -1 : 1; for (let c = 0; c < 4; c++) PL[q + c] = e[c * 4 + 3] + g * e[c * 4 + a]; }
-      const x = cam.matrixWorld.elements[12], y = cam.matrixWorld.elements[13], z = cam.matrixWorld.elements[14], R = this.reach * this.reach;
+      const x = cam.matrixWorld.elements[12], y = cam.matrixWorld.elements[13], z = cam.matrixWorld.elements[14], R = (Pieces.near < 1 ? Math.min(this.reach, 2400) * Pieces.near : this.reach) ** 2;
       next: for (let i = 0, o = 0; i < this.n; i++, o += 6) {
         for (let q = 0; q < 24; q += 4) { const a = PL[q], b = PL[q + 1], c = PL[q + 2]; if (a * B[a > 0 ? o + 3 : o] + b * B[b > 0 ? o + 4 : o + 1] + c * B[c > 0 ? o + 5 : o + 2] + PL[q + 3] < 0) continue next; }
         const dx = Math.max(B[o] - x, 0, x - B[o + 3]), dy = Math.max(B[o + 1] - y, 0, y - B[o + 4]), dz = Math.max(B[o + 2] - z, 0, z - B[o + 5]), d = dx * dx + dy * dy + dz * dz; if (d > R) continue; D[i] = d; let j = k++; if (this.sort) while (j > 0 && (D[K[j - 1]] - d) * this.sort > 0) { K[j] = K[j - 1]; j--; } K[j] = i;
@@ -24,7 +24,7 @@ export class Pieces extends THREE.Mesh {
     for (let j = 0; j < k; j++) { S[j] = this.from[K[j]]; C[j] = this.many[K[j]]; } this._multiDrawCount = k;
   }
 }
-const VEC = new THREE.Vector3();
+const VEC = new THREE.Vector3(); Pieces.near = 1; // share of the usual distance up to which pieces are drawn, less for the mirror
 // puts pieces that were built one by one, each with its own arrays, into one geometry. sizes: attribute -> numbers per vertex
 export function join(list, sizes) {
   let nv = 0, ni = 0; for (const p of list) { nv += p.position.length / 3; ni += p.index.length; } const g = new THREE.BufferGeometry(), out = {}, ix = new Uint32Array(ni), parts = []; for (const k in sizes) out[k] = new Float32Array(nv * sizes[k]); let v = 0, i = 0;

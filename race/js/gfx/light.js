@@ -37,6 +37,11 @@ float smith(float nl,float nv,float r){ float k=r*r*.5; return .25/((nl*(1.-k)+k
 vec2 envBRDF(float nv,float r){ vec4 c0=vec4(-1.,-.0275,-.572,.022),c1=vec4(1.,.0425,1.04,-.04),q=r*c0+c1; float a=min(q.x*q.x,exp2(-9.28*nv))*q.x+q.y; return vec2(-1.04,1.04)*a+q.zw; }
 float dynShadow(vec3 p,vec3 n){ if(uShadowOn<.5) return 1.; vec4 q=uShadowM*vec4(p+n*.018,1.); vec3 c=q.xyz*.5+.5; vec2 e=abs(q.xy); float ed=max(e.x,e.y); if(ed>.985||c.z>1.) return 1.; vec2 t=vec2(1.2,-1.2)*uShadowPx; float z=c.z-.0012,s=2.*texture(uShadow,vec3(c.xy,z))+texture(uShadow,vec3(c.xy+t.xx,z))+texture(uShadow,vec3(c.xy+t.xy,z))+texture(uShadow,vec3(c.xy+t.yx,z))+texture(uShadow,vec3(c.xy+t.yy,z)); return mix(s/6.,1.,smoothstep(.86,.985,ed)); }
 vec2 statAt(vec2 xz){ vec2 u=(xz-uStatBox.xy)*uStatBox.zw; if(any(lessThan(u,vec2(0.)))||any(greaterThan(u,vec2(1.)))) return vec2(1.); vec2 t=texture(uStat,u).rg; float d=1.-t.g; t.g+=.24*d*d*d; return t; } /* light also gets in from the sides: ground under a stand is dim, not black */
+// How the picture is stored until it is finished: close to what the eye sees. Edges come out even against the bright sky, and ten bits a colour are enough.
+vec3 stow(vec3 c){ c=max(c,0.)*.125; return sqrt(c/(1.+c)); }
+// Things one can see through are laid over what is behind them in that form, which makes dark ones too strong and light ones too weak
+float thin(float a){ return a*(.55+.45*a); }
+float dense(float a){ a=1.-a; return 1.-a*a; }
 vec3 horizon(vec3 v){ return texture(uHorizon,vec2(atan(v.x,abs(v.z)<1e-6?1e-6:-v.z)/(2.*PI),.5)).rgb; }
 vec3 fog(vec3 c,vec3 wp){ vec3 d=wp-uCam; float l=length(d); vec3 v=d/max(l,.001); float f=1.-exp(-l*uFog.x*exp(-max(0.,wp.y-10.)*.004)); return mix(safe(c),horizon(v)*uFog.y,clamp(f,0.,1.)); }
 `;
@@ -54,13 +59,15 @@ void main(){ vec3 d=normalize(vDir); float e=asin(clamp(d.y,-1.,1.)); float v=1.
   float s=dot(d,uSunDir); c+=uDisc*(vec3(2600.,2200.,1500.)*smoothstep(.99995,.99998,s)+vec3(34.,27.,17.)*pow(max(s,0.),900.)+vec3(5.,4.2,3.)*pow(max(s,0.),60.));
   vec3 h=horizon(d); float lo=smoothstep(.028,-.004,d.y); c=mix(c,h*uFog.y,lo*.85);
   if(uGround>.5){ float g=smoothstep(.0,-.02,d.y); vec3 gr=mix(vec3(1.7,2.0,1.15),vec3(1.60,1.58,1.55),smoothstep(-.02,-.15,d.y)); c=mix(c,gr,g); float tr=smoothstep(.055,.035,d.y+.018*sin(atan(d.x,-d.z)*23.)+.010*sin(atan(d.x,-d.z)*61.))*(1.-g); c=mix(c,vec3(.75,1.05,.5),tr*.9); }
-  o=vec4(c,.5); }`; // the alpha value tells the motion blur what a pixel belongs to: 0 a car, .5 the sky, 1 everything else
+  o=vec4(c,1./3.); }`; // the alpha value tells the motion blur what a pixel belongs to: 0 a car, a third the sky, more than half everything else. It has only four steps.
 
 // With edge smoothing a pixel is shaded even if its middle lies outside the triangle, and values are then carried on past the
 // edge. On triangles seen almost edge-on, near the horizon, that runs off to infinity. 'centroid' keeps every value inside.
-const inside = (src, dir) => src.replace(new RegExp('(flat\\s+)?\\b' + dir + '\\s+(float|vec[234])\\b', 'g'), (m, flat, type) => (flat ? m : `centroid ${dir} ${type}`));
+const inside = (src, dir) => src.replace(new RegExp('\\b' + dir + '\\s+(float|vec[234])\\b', 'g'), `centroid ${dir} $1`);
+// opt.raw: the result is wanted as it is (reflections). opt.pre: the colour has been multiplied with its opacity.
 export function mat(vs, fs, uniforms = {}, opt = {}) {
-  const { defines, ...rest } = opt; vs = inside(vs, 'out'); fs = inside(fs, 'in');
+  const { defines, raw, pre, ...rest } = opt; vs = inside(vs, 'out'); fs = inside(fs, 'in');
+  if (!raw) fs = fs.replace('void main()', 'void draw()') + (pre ? '\nvoid main(){ draw(); o.rgb=o.a>0.?stow(o.rgb/o.a)*dense(o.a):stow(o.rgb); if(o.a>0.) o.a=dense(o.a); }' : '\nvoid main(){ draw(); o.rgb=stow(o.rgb); }');
   return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'precision highp float; precision highp int;\n' + vs, fragmentShader: HEAD + LIGHT + fs, uniforms: { ...U, ...uniforms }, defines: { ...ENVDEF, ...defines }, ...rest });
 }
 let ENVDEF = { CUBE_MAX: '8.0', CUBE_TH: '0.001', CUBE_TW: '0.001' };
@@ -105,7 +112,7 @@ export function buildSky(renderer, img) {
   const ht = new THREE.DataTexture(half, N, 1, THREE.RGBAFormat, THREE.HalfFloatType); ht.wrapS = THREE.RepeatWrapping; ht.magFilter = ht.minFilter = THREE.LinearFilter; ht.needsUpdate = true; U.uHorizon.value = ht;
   const one = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); one.needsUpdate = true; if (!U.uStat.value) U.uStat.value = one;
   const geo = new THREE.SphereGeometry(1, 48, 24);
-  const mk = (disc, ground) => mat(skyVS, skyFS, { uSky: { value: tex }, uDisc: { value: disc }, uGround: { value: ground } }, { side: THREE.BackSide, depthWrite: false, depthTest: true });
+  const mk = (disc, ground) => mat(skyVS, skyFS, { uSky: { value: tex }, uDisc: { value: disc }, uGround: { value: ground } }, { side: THREE.BackSide, depthWrite: false, depthTest: true, raw: !!ground });
   const env = new THREE.Scene(), em = new THREE.Mesh(geo, mk(0, 1)); em.frustumCulled = false; env.add(em);
   const reflections = () => { const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(env, 0, .1, 10); U.uEnv.value = rt.texture; ENVDEF = cubeDefines(rt.texture); pm.dispose(); }; reflections();
   const sky = new THREE.Mesh(geo, mk(1, 0)); sky.frustumCulled = false; sky.renderOrder = 50; sky.name = 'sky'; sky.userData.remake = reflections;

@@ -9,17 +9,17 @@ in vec4 aMisc; // ao, material
 in vec4 iCol; in vec4 iAux; // livery index, wheel blur, brake glow, rain light
 #endif
 uniform float uOne;
-out vec3 vP,vN,vO; out vec2 vUv; flat out int vM; out float vAO; flat out vec4 vAux; flat out float vLiv; out vec3 vON;
+out vec3 vP,vN,vO; out vec2 vUv; out float vM; out float vAO; out vec4 vAux; out float vLiv; out vec3 vON;
 void main(){ mat4 m=modelMatrix;
 #ifdef INST
   m=modelMatrix*instanceMatrix; vAux=iAux; vLiv=iCol.x;
 #else
   vAux=vec4(0.); vLiv=0.;
 #endif
-  vec4 w=m*vec4(position,1.); vP=w.xyz; vN=mat3(m)*normal; vON=normal; vO=position; vUv=uv; vM=int(aMisc.y*255.+.5); vAO=aMisc.x; gl_Position=projectionMatrix*viewMatrix*w; }`;
+  vec4 w=m*vec4(position,1.); vP=w.xyz; vN=mat3(m)*normal; vON=normal; vO=position; vUv=uv; vM=aMisc.y*255.; vAO=aMisc.x; gl_Position=projectionMatrix*viewMatrix*w; }`;
 
 const FS = /* glsl */`
-in vec3 vP,vN,vO,vON; in vec2 vUv; flat in int vM; in float vAO; flat in vec4 vAux; flat in float vLiv; out vec4 o;
+in vec3 vP,vN,vO,vON; in vec2 vUv; in float vM; in float vAO; in vec4 vAux; in float vLiv; out vec4 o;
 uniform vec3 uLiv[40]; uniform float uGround, uKeep, uRearOn; uniform sampler2D uScreen, uTyre, uRear;
 float aa(float d){ float w=fwidth(d)*.75+1e-5; return smoothstep(-w,w,d); }
 vec3 livery(vec3 p,vec3 n,out float metal,out float rough){ // p: x left, y up, z forward. metal<0 marks bare carbon
@@ -48,8 +48,8 @@ vec3 livery(vec3 p,vec3 n,out float metal,out float rough){ // p: x left, y up, 
     float t=abs(p.z-2.035+ax*.10)<.05?ax:p.z; float d=length(vec2(e-.016,(fract(t/.095)-.5)*.095)); float dot_=clamp((.0044-d)/pw+.5,0.,1.)*min(1.,.0088/pw)*step(e,.03); c=mix(c,vec3(.10),dot_*.75); }
   if(cb>.5){ metal=-1.; return vec3(.018); }
   return c; }
-void main(){ if((vM==6||vM==7)&&distance(uCam,vP)<.32) discard; vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N; // no helmet around the camera in the cockpit
-  vec3 V=normalize(uCam-vP); int m=vM; float ao=vAO; vec3 alb=vec3(.03); float rough=.5,metal=0.,coat=0.; vec3 emit=vec3(0.);
+void main(){ int m=int(vM+.5); if((m==6||m==7)&&distance(uCam,vP)<.32) discard; vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N; // no helmet around the camera in the cockpit
+  vec3 V=normalize(uCam-vP); float ao=vAO; vec3 alb=vec3(.03); float rough=.5,metal=0.,coat=0.; vec3 emit=vec3(0.);
 #ifdef WHEEL
   bool disc=m>=64&&m<100; if(m>=100) m-=100; if(disc) m-=64; float bl=vAux.y; float dn=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); if(disc){ if(bl<=dn) discard; } 
   float r=length(vO.yz);
@@ -85,7 +85,7 @@ void main(){ if((vM==6||vM==7)&&distance(uCam,vP)<.32) discard; vec3 N=normalize
   else if(m==8){ int k=int(vLiv+.5)*5; alb=mix(uLiv[k+1],vec3(.02),.35)*.8; rough=.9; }
   else if(m==9){ alb=vec3(.02); rough=.85; if(vON.z<-.2) alb=mix(alb,uLiv[int(vLiv+.5)*5+2]*.6,.35); }
   else if(m==10){ alb=vec3(.20,.01,.01); rough=.25; coat=1.; emit=vec3(60.,1.8,1.2)*vAux.w; }
-  else if(m==11){ vec4 s=texture(uScreen,vUv); alb=vec3(.01); rough=.18; emit=s.rgb*s.rgb*9.; coat=.6; if(vUv.x<.001&&vUv.y<.001){ alb=vec3(.7); metal=1.; rough=.04; emit=vec3(0.); if(uRearOn>.5){ vec2 q=vec2((abs(vO.x)-.476)/.168,(vO.y-.714)/.042); alb=vec3(.004); metal=0.; rough=.4; coat=.15; emit=texture(uRear,vec2(.5+sign(vO.x)*(.015+.47*q.x),.1875+.625*q.y)).rgb*.82; } } }
+  else if(m==11){ vec4 s=texture(uScreen,vUv); alb=vec3(.01); rough=.18; emit=s.rgb*s.rgb*9.; coat=.6; if(vUv.x<.001&&vUv.y<.001){ alb=vec3(.7); metal=1.; rough=.04; emit=vec3(0.); if(uRearOn>.5){ vec2 q=vec2((abs(vO.x)-.476)/.168,(vO.y-.714)/.042); alb=vec3(.004); metal=0.; rough=.4; coat=.15; vec3 g=texture(uRear,vec2(.5+sign(vO.x)*(.015+.47*q.x),.1875+.625*q.y)).rgb; g=min(g*g,.998); emit=g/(1.-g)*6.56; } } }
   else if(m==12){ alb=mix(vec3(.02,.03,.09),uLiv[int(vLiv+.5)*5+2]*.5,.35); rough=.85; }
   else if(m==14){ alb=mod(floor(vLiv+.5),2.)<.5?vec3(.62,.46,.02):vec3(.016); rough=.35; coat=.8; }
   else if(m==13){ alb=vec3(.10,.095,.09); rough=.55; metal=.6; float g=vAux.z; emit=vec3(38.,6.5,.7)*g*g; }
@@ -97,10 +97,10 @@ void main(){ if((vM==6||vM==7)&&distance(uCam,vP)<.32) discard; vec3 N=normalize
   c+=emit; o=vec4(fog(c,vP),uAlpha); }`;
 
 const DVS = /* glsl */`
-in vec3 aC; in float aK; in vec4 iCol,iAux; uniform vec4 uRect[8]; out vec3 vP,vN,vC,vON; out vec2 vUv; flat out float vK,vLiv; flat out vec4 vAux;
+in vec3 aC; in float aK; in vec4 iCol,iAux; uniform vec4 uRect[8]; out vec3 vP,vN,vC,vON; out vec2 vUv; out float vK; out float vLiv; out vec4 vAux;
 void main(){ mat4 m=modelMatrix*instanceMatrix; vec4 w=m*vec4(position,1.); vP=w.xyz; vN=mat3(m)*normal; vON=normal; vC=aC; vAux=iAux; vLiv=iCol.x; vK=floor(aK/10.); float k=aK-vK*10.; vec2 u=uv; float num=iCol.y; float tens=floor(num/10.),ones=num-tens*10.; if(k>4.5) u.y+=iCol.z*62./1024.; else if(k>2.5) u.x+=(k<3.5?tens:ones)*100./1024.; else if(k>1.5) u.y+=iCol.z*98./1024.; else if(k>.5) u.y+=mod(iCol.x,5.)*98./1024.; vUv=u; gl_Position=projectionMatrix*viewMatrix*w; gl_Position.z-=.00002*gl_Position.w; }`;
 const DFS = /* glsl */`
-in vec3 vP,vN,vC,vON; in vec2 vUv; flat in float vK,vLiv; flat in vec4 vAux; out vec4 o; uniform vec3 uLiv[40]; uniform sampler2D uDecal; uniform float uGround;
+in vec3 vP,vN,vC,vON; in vec2 vUv; in float vK; in float vLiv; in vec4 vAux; out vec4 o; uniform vec3 uLiv[40]; uniform sampler2D uDecal; uniform float uGround;
 float aa(float d){ float w=fwidth(d)*.75+1e-5; return smoothstep(-w,w,d); }
 //LIVERY
 void main(){ vec4 t=texture(uDecal,vUv); if(t.r<.02) discard; float a=smoothstep(.12,.80,t.r); vec3 N=normalize(vN),V=normalize(uCam-vP); float me,ro; vec3 under=livery(vC,vON,me,ro); float l=dot(under,vec3(.25,.65,.10)); vec3 ink; if(vK<.5) ink=vec3(.008); else if(vK<1.5) ink=l<.20?vec3(.80,.79,.76):vec3(.012,.014,.018); else if(vK>3.5) ink=vec3(.74); else if(vK<2.5) ink=mix(vec3(.55,.01,.01),vec3(.8),t.g); else ink=mix(vec3(.02,.09,.45),vec3(.85),t.g);
@@ -112,16 +112,19 @@ export class CarKit {
     for (const k of ['body', 'bodyl', 'swheel', 'wheelF', 'wheelR', 'wheelFl', 'wheelRl']) {
       const h = head[k], b = new THREE.InterleavedBuffer(new Int16Array(bin, h.v, h.nv * 8), 8), g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.InterleavedBufferAttribute(b, 3, 0, false));
-      const src = new DataView(bin, h.v), n = new Int8Array(h.nv * 4), q = new Uint8Array(h.nv * 4), uv = new Uint16Array(h.nv * 2), p = new Float32Array(h.nv * 3);
-      for (let i = 0; i < h.nv; i++) { const o = i * 16; for (let c = 0; c < 3; c++) { p[i * 3 + c] = src.getInt16(o + c * 2, true) / 8000; n[i * 4 + c] = src.getInt8(o + 8 + c); } q[i * 4] = src.getUint8(o + 6); q[i * 4 + 1] = src.getUint8(o + 7); uv[i * 2] = src.getUint16(o + 12, true); uv[i * 2 + 1] = src.getUint16(o + 14, true); }
+      const src = new DataView(bin, h.v), ix = new Uint16Array(bin, h.i, h.ni).slice(), kind = i => src.getUint8(i * 16 + 7), from = [], own = new Map();
+      // Every triangle is of one material. Where its corners disagree it gets corners of its own, so that the shader can do without 'flat' values: iPhones and Windows rebuild every such triangle list first, which is slow.
+      for (let t = 0; t < ix.length; t += 3) { const k = kind(ix[t + 2]); for (let c = t; c < t + 2; c++) if (kind(ix[c]) !== k) { const w = ix[c] * 256 + k; if (!own.has(w)) { own.set(w, h.nv + from.length); from.push(w); } ix[c] = own.get(w); } }
+      const N = h.nv + from.length, n = new Int8Array(N * 4), q = new Uint8Array(N * 4), uv = new Uint16Array(N * 2), p = new Float32Array(N * 3);
+      for (let i = 0; i < N; i++) { const w = from[i - h.nv], o = (i < h.nv ? i : w >> 8) * 16; for (let c = 0; c < 3; c++) { p[i * 3 + c] = src.getInt16(o + c * 2, true) / 8000; n[i * 4 + c] = src.getInt8(o + 8 + c); } q[i * 4] = src.getUint8(o + 6); q[i * 4 + 1] = i < h.nv ? src.getUint8(o + 7) : w & 255; uv[i * 2] = src.getUint16(o + 12, true); uv[i * 2 + 1] = src.getUint16(o + 14, true); }
       g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 4, true)); g.setAttribute('aMisc', new THREE.BufferAttribute(q, 4, true)); /* in steps of four bytes, as a phone's graphics chip wants them */ g.setAttribute('uv', new THREE.BufferAttribute(uv, 2, true));
-      g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, h.i, h.ni), 1)); g.computeBoundingSphere(); this.geo[k] = g;
+      g.setIndex(new THREE.BufferAttribute(ix, 1)); g.computeBoundingSphere(); this.geo[k] = g;
     }
     this.liv = { value: Array.from({ length: 40 }, () => new THREE.Vector3(.5, .5, .5)) };
     this.ground = { value: 0 }; this.screen = { value: null }; this.tyre = { value: null }; this.rear = { value: null }; this.rearOn = { value: 0 };
   }
   setLivery(i, l) { const c = h => { const q = new THREE.Color(h); return new THREE.Vector3(q.r, q.g, q.b); }; [c(l.a), c(l.b), c(l.c), c(l.d ?? l.b), new THREE.Vector3(l.style, l.metal ?? .15, 0)].forEach((v, k) => this.liv.value[i * 5 + k].copy(v)); }
   decalGeometry(d) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(d.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(d.n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(d.u), 2)); g.setAttribute('aC', new THREE.BufferAttribute(new Float32Array(d.c), 3)); g.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(d.k), 1)); g.setIndex(d.i); return g; }
-  decalMaterial(tex) { const a = FS.indexOf('vec3 livery('), b = FS.indexOf('return c; }', a) + 11; return mat(DVS, DFS.replace('//LIVERY', FS.slice(a, b)), { uLiv: this.liv, uGround: this.ground, uDecal: { value: tex } }, { transparent: true, depthWrite: false }); }
+  decalMaterial(tex) { const a = FS.indexOf('vec3 livery('), b = FS.indexOf('return c; }', a) + 11; return mat(DVS, DFS.replace('//LIVERY', FS.slice(a, b)), { uLiv: this.liv, uGround: this.ground, uDecal: { value: tex } }, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor /* still a part of the car, which the motion blur leaves alone */ }); }
   material(wheel, inst, width = .28) { const d = { ...(wheel ? { WHEEL: 1 } : {}), ...(inst ? { INST: 1 } : {}) }; return mat(VS, 'uniform float uAlpha;' + FS, { uLiv: this.liv, uGround: this.ground, uScreen: this.screen, uTyre: this.tyre, uRear: this.rear, uRearOn: this.rearOn, uKeep: { value: width }, uAlpha: { value: 0 } }, { defines: d }); }
 }
