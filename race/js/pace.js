@@ -10,7 +10,7 @@ export class Pace {
   // smallest, first and largest size worth drawing, in pixels per point
   fits(dpr, area) {
     this.dpr = dpr; const most = Math.sqrt(4.4e6 / area); if (dpr >= 2.4) { this.low = 1.7; this.floor = 1.25; this.start = 2.1; this.top = Math.min(dpr, 2.7); } else if (dpr >= 1.6) { this.low = dpr * .78; this.floor = dpr * .6; this.start = dpr; this.top = dpr * 1.2; } else { this.low = dpr * .85; this.floor = dpr * .62; this.start = dpr; this.top = dpr * 1.4; }
-    this.top = Math.max(this.low, Math.min(this.top, most)); this.start = Math.min(this.start, this.top); this.size = clamp(this.size || this.start, this.floor, this.top);
+    this.low = Math.min(this.low, most * .8); this.floor = Math.min(this.floor, most * .6); this.top = Math.max(this.low, Math.min(this.top, most)); this.start = Math.min(this.start, this.top); this.size = clamp(this.size || this.start, this.floor, this.top);
   }
   get step() { return this.P * this.k; } // time from one picture to the next, in ms
 
