@@ -1,10 +1,13 @@
 /* Pit-board UI: black board, slot-in yellow and white characters; everything else is road paint on asphalt. */
 @font-face{font-family:Board;src:url(fonts/sofia.woff2) format('woff2');font-weight:1 1000;font-display:block}
-:root{--board:#101112;--paint:#f4f2ea;--slot:#ffd91a;--kerb:#d8281c;--tar:#26292b;--ok:#35d07f;--best:#c06bff;--slow:#ffd91a;--num:Board,"Arial Narrow",sans-serif;--zh:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;--t:0px;--r:0px;--b:0px;--l:0px;--w:844px}
+:root{--edge:#676460;--board:#101112;--paint:#f4f2ea;--slot:#ffd91a;--kerb:#d8281c;--tar:#26292b;--ok:#35d07f;--best:#c06bff;--slow:#ffd91a;--num:Board,"Arial Narrow",sans-serif;--zh:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;--t:0px;--r:0px;--b:0px;--l:0px;--w:844px}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;overflow:hidden;background:var(--tar);overscroll-behavior:none;position:fixed;inset:0;width:100%}
+/* --edge: what shows where an iPhone leaves a strip beside the page, and what Safari colours its bars with. It is the colour that the picture has along its rim */
+html,body{height:100%;overflow:hidden;background:var(--edge);overscroll-behavior:none;position:fixed;inset:0;width:100%}
+/* Opened from the Home Screen, iOS makes the page one status bar shorter than the screen (WebKit bug 313800). A root as tall as the screen lets it grow to its full size */
+@media (display-mode:standalone),(display-mode:fullscreen){html,body{position:static;height:100vh;min-height:100lvh}}
 body{font:500 16px/1.5 var(--zh);color:var(--paint);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#insets{position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#insets{position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;touch-action:manipulation;cursor:pointer}
 button:focus-visible{outline:3px solid var(--slot);outline-offset:3px;border-radius:6px}
@@ -73,7 +76,7 @@ b{font-weight:800}
 #board{position:absolute;left:calc(var(--l) + 18px);top:calc(var(--u) + 122px);width:156px;background:var(--board);border-radius:7px;padding:5px;display:grid;gap:4px;transform:translateX(calc(-100% - 60px - var(--l))) rotate(-5deg);transition:transform .5s cubic-bezier(.2,.9,.3,1);pointer-events:none;box-shadow:0 6px 22px rgba(0,0,0,.45)}
 #board.on{transform:none}.row{background:#1b1d1f;border-radius:3px;height:41px;overflow:hidden;text-align:center}.row b{font:850 40px/43px var(--num);letter-spacing:.02em}#b1{color:var(--slot)}#b3.up{color:var(--ok)}#b3.dn{color:#ff6a5c}
 #toast{position:absolute;left:50%;top:33%;transform:translate(-50%,-8px);background:var(--paint);color:#17181a;font-weight:700;font-size:16px;padding:7px 16px;border-radius:7px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}#toast.on{opacity:1;transform:translate(-50%,0)}
-#meter{position:absolute;left:calc(50% + 58px);top:calc(var(--u) + 14px);font:600 11px/1.35 var(--zh);font-variant-numeric:tabular-nums;color:var(--paint);background:rgba(16,17,18,.62);padding:0 8px;border-radius:4px;white-space:nowrap;pointer-events:none;will-change:transform}
+#meter{position:absolute;left:calc(50% + 58px);top:calc(var(--u) + 14px);font:600 11px/1.35 var(--zh);font-variant-numeric:tabular-nums;color:var(--paint);background:rgba(16,17,18,.62);padding:0 8px;border-radius:4px;white-space:pre;pointer-events:none;will-change:transform}
 
 /* ---- title and menu */
 #menu{position:absolute;inset:0;display:flex;padding:calc(var(--t) + 22px) calc(var(--r) + 22px) calc(var(--b) + 18px) calc(var(--l) + 22px);background:linear-gradient(180deg,rgba(18,22,26,.55),rgba(18,22,26,0) 30%,rgba(18,20,22,0) 46%,rgba(18,20,22,.72))}
@@ -118,7 +121,7 @@ table{width:100%;border-collapse:collapse;font-size:16px}td,th{padding:7px 6px;t
 #app.veil #menu,#app.veil #tags,#app.veil #hud,#app.veil #pads,#app.veil #tools,#app.veil #board,#app.veil #lights,#app.veil #toast{visibility:hidden}
 
 /* ---- upright phone: view on top, controls below */
-.pt #meter{white-space:normal;width:min(300px,calc(var(--w) - 40px));text-align:center}.pt #map{width:80px;height:120px}.pt #steer{width:44%;height:40%}.pt #pedals{width:56%;height:40%}.pt .rail,.pt.tap .arrows{left:calc(var(--l) + 16px);right:6px;width:auto}.pt .rail{bottom:calc(var(--b) + 48px)}.pt #gas{right:calc(var(--r) + 10px);width:76px;height:150px}.pt #brake{right:calc(var(--r) + 132px);width:76px;height:116px}.pt #dash{bottom:calc(var(--b) + 190px)}.pt.manual #dash{bottom:calc(var(--b) + 244px)}.pt #shift{right:calc(var(--r) + 10px);bottom:calc(var(--b) + 184px);gap:46px}.pt #shift button{width:76px}.pt.trialing #lapbox{top:calc(var(--u) + 12px)}.pt #meter{left:50%;top:calc(var(--u) + 126px);transform:translateX(-50%)}.pt #place b{font-size:56px}.pt #lapbox{top:calc(var(--u) + 64px)}.pt #board{top:calc(var(--u) + 132px)}.pt #clock b{font-size:34px}
+.pt #meter{white-space:pre-line;width:min(300px,calc(var(--w) - 40px));text-align:center}.pt #map{width:80px;height:120px}.pt #steer{width:44%;height:40%}.pt #pedals{width:56%;height:40%}.pt .rail,.pt.tap .arrows{left:calc(var(--l) + 16px);right:6px;width:auto}.pt .rail{bottom:calc(var(--b) + 48px)}.pt #gas{right:calc(var(--r) + 10px);width:76px;height:150px}.pt #brake{right:calc(var(--r) + 132px);width:76px;height:116px}.pt #dash{bottom:calc(var(--b) + 190px)}.pt.manual #dash{bottom:calc(var(--b) + 244px)}.pt #shift{right:calc(var(--r) + 10px);bottom:calc(var(--b) + 184px);gap:46px}.pt #shift button{width:76px}.pt.trialing #lapbox{top:calc(var(--u) + 12px)}.pt #meter{left:50%;top:calc(var(--u) + 126px);transform:translateX(-50%)}.pt #place b{font-size:56px}.pt #lapbox{top:calc(var(--u) + 64px)}.pt #board{top:calc(var(--u) + 132px)}.pt #clock b{font-size:34px}
 @media (prefers-reduced-motion:reduce){#board,#toast,#load,#corner{transition:none}}
 
 /* ---- game controller: what is chosen, what each button does */
