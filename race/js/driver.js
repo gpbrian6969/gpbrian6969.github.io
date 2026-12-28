@@ -1,5 +1,5 @@
 // Computer driver: speed profile along a line, preview steering, traffic decisions.
-import { latCap } from './physics.js';
+import { latCap, steep } from './physics.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const G = 9.81;
 
@@ -18,19 +18,21 @@ const grip = opt.grip ?? 1, brake = opt.brake ?? .90, power = P.power * .955 * (
   const ks = k.slice();
   // a car at speed rounds off small wiggles of the line, so its curvature is averaged over about 0.3 s
   const W = opt.smooth ?? 9; for (let pass = 0; pass < 2; pass++) { let s = 0; for (let j = -W; j <= W; j++) s += ks[(j + N) % N]; for (let i = 0; i < N; i++) { k[i] = s / (2 * W + 1); s += ks[(i + W + 1) % N] - ks[(i - W + N) % N]; } ks.set(k); }
+  // in a banked corner gravity helps, and the car is pressed into the road: the same as a wider corner with more grip
+  const kb = new Float32Array(N), gb = new Float32Array(N); for (let i = 0; i < N; i++) { const b = steep(track.bank[i]) * (k[i] > 0 ? -1 : 1); kb[i] = Math.abs(k[i]) * (1 - b); gb[i] = G * b; }
   let low = 0;
   for (let i = 0; i < N; i++) {
-    let u = 95; if (Math.abs(k[i]) * u * u > am_(u)) { let lo = 5, hi = 95; for (let q = 0; q < 14; q++) { u = (lo + hi) / 2; if (Math.abs(k[i]) * u * u > am_(u)) hi = u; else lo = u; } } v[i] = u;
+    let u = 95; if (kb[i] * u * u > am_(u) + gb[i]) { let lo = 5, hi = 95; for (let q = 0; q < 14; q++) { u = (lo + hi) / 2; if (kb[i] * u * u > am_(u) + gb[i]) hi = u; else lo = u; } } v[i] = u;
     if (v[i] < v[low]) low = i;
   }
   for (let q = 0; q < N * 2; q++) {
-    const i = (low + q) % N, j = (i + 1) % N, u = v[i], am = am_(u), al = u * u * Math.abs(k[i]);
+    const i = (low + q) % N, j = (i + 1) % N, u = v[i], am = am_(u) + gb[i], al = u * u * kb[i];
     const e = Math.sqrt(Math.max(0, 1 - (al / am) ** 2));
     const a = Math.min(am * .60 * e, power / (P.mass * Math.max(u, 8))) - P.kd * u * u / P.mass - G * track.grade[i];
     const w = Math.sqrt(Math.max(1, u * u + 2 * a * ds[i])); if (w < v[j]) v[j] = w;
   }
   for (let q = 0; q < N * 2; q++) {
-    const i = (low - q + 2 * N) % N, j = (i - 1 + N) % N, u = v[i], am = am_(u), al = u * u * Math.abs(k[i]);
+    const i = (low - q + 2 * N) % N, j = (i - 1 + N) % N, u = v[i], am = am_(u) + gb[i], al = u * u * kb[i];
     const e = Math.sqrt(Math.max(0, 1 - (al / am) ** 2));
     const a = Math.min(am * e, P.brakeMax) * brake + P.kd * u * u / P.mass + G * track.grade[j];
     const w = Math.sqrt(u * u + 2 * a * ds[j]); if (w < v[j]) v[j] = w;

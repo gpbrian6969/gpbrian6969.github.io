@@ -3,7 +3,7 @@ import * as THREE from '../../lib/three.module.min.js';
 import { mat, SUN_DIR } from './light.js';
 
 const M = () => new THREE.Matrix4(), V = (x, y, z) => new THREE.Vector3(x, y, z);
-const SIDE = V(0, 1, 0).cross(SUN_DIR).normalize(), RISE = SUN_DIR.clone().cross(SIDE); // the plane the shadow map is drawn on
+const SIDE = V(0, 0, 0), RISE = V(0, 0, 0); // the plane the shadow map is drawn on
 export class CarField {
   constructor(kit, decal, decalTex, max = 8) {
     this.kit = kit; this.max = max; this.group = new THREE.Group(); this.shadow = new THREE.Group(); this.n = 0;
@@ -29,7 +29,7 @@ export class CarField {
   pose(c, out) { this.e.set(-c.pitch, c.yaw, c.roll); return out.compose(this.t.set(c.x, c.hz, c.z), this.q.setFromEuler(this.e), this.one); }
   // Only cars that can be seen are drawn, only cars near the shadow map cast into it, and only seen cars darken the road.
   update(cars, dt, scenery, cam, centre, back) {
-    let l = 0, n = 0, k2 = 0, a = 0; const { hi, lo, sh, decal, fr: F, ball } = this, ao = scenery.carAO.value, ex = cam.position; cam.updateMatrixWorld(); F.setFromProjectionMatrix(this.m2.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    SIDE.set(0, 1, 0).cross(SUN_DIR).normalize(); RISE.copy(SUN_DIR).cross(SIDE); let l = 0, n = 0, k2 = 0, a = 0; const { hi, lo, sh, decal, fr: F, ball } = this, ao = scenery.carAO.value, ex = cam.position; cam.updateMatrixWorld(); F.setFromProjectionMatrix(this.m2.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (let i = 0; i < this.n; i++) {
       const c = cars[i], main = i === this.hiIdx; if (c.out || back && main) continue; const gx = c.x - centre.x, gy = c.hz - centre.y, gz = c.z - centre.z, near = Math.abs(gx * SIDE.x + gz * SIDE.z) < 21 && Math.abs(gx * RISE.x + gy * RISE.y + gz * RISE.z) < 21; ball.center.set(c.x, c.hz + .4, c.z);
       const seen = main || F.intersectsSphere(ball); if (!seen && !near) continue; const B = this.pose(c, this.bodyM), k = main ? 0 : l, S = main ? hi : lo, aux = S.body.geometry.attributes.iAux;

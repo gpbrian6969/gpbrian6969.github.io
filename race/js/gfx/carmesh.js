@@ -90,10 +90,10 @@ void main(){ int m=int(vM+.5); if((m==6||m==7)&&distance(uCam,vP)<.32) discard; 
   else if(m==14){ alb=mod(floor(vLiv+.5),2.)<.5?vec3(.62,.46,.02):vec3(.016); rough=.35; coat=.8; }
   else if(m==13){ alb=vec3(.10,.095,.09); rough=.55; metal=.6; float g=vAux.z; emit=vec3(38.,6.5,.7)*g*g; }
   else if(m==15){ alb=uLiv[int(vLiv+.5)*5+2]; rough=.35; metal=.3; coat=.8; }
-  float gy=uGround; float st=statAt(vP.xz-uSunDir.xz/uSunDir.y*(vP.y-gy)).r; float sh=dynShadow(vP,N)*st; float NL=max(dot(N,uSunDir),0.),NV=max(dot(N,V),.02); vec3 H=normalize(V+uSunDir); float NH=max(dot(N,H),0.),VH=max(dot(V,H),0.);
-  vec3 amb=shLight(N)*ao*mix(.72,1.,st); vec3 bounce=vec3(1.1,1.08,1.0)*max(-N.y,0.)*.35*ao*st; vec3 F0=mix(vec3(.04),alb,metal); vec3 dif=alb*(1.-metal);
-  vec3 c=dif*(amb+bounce+uSunCol/PI*NL*sh); float r2=max(rough,.06); float sp=ggx(NH,r2)*smith(max(NL,.001),NV,r2); vec3 F=F0+(1.-F0)*p5(1.-VH); c+=uSunCol*NL*sh*sp*F; vec2 b=envBRDF(NV,rough); vec3 R=reflect(-V,N); float so=clamp(pow(NV+ao,exp2(-16.*rough-1.))-1.+ao,0.,1.); so*=mix(.35,1.,smoothstep(-.35,.25,R.y+.25)); c+=envSpec(R,rough)*(F0*b.x+b.y)*so*mix(.6,1.,st);
-  if(coat>0.){ float Fc=(.04+.96*p5(1.-NV))*coat; c*=1.-Fc*.8; c+=envSpec(R,.06)*Fc*clamp(so*1.2,0.,1.)*mix(.6,1.,st); float sc=ggx(NH,.10)*smith(max(NL,.001),NV,.10); c+=uSunCol*NL*sh*min(sc,60.)*(.04+.96*p5(1.-VH))*coat; }
+  float gy=uGround; float st=statAt(vP-uSunDir/uSunDir.y*(vP.y-gy)).r; float sh=dynShadow(vP,N)*st; float NL=max(dot(N,uSunDir),0.),NV=max(dot(N,V),.02); vec3 H=normalize(V+uSunDir); float NH=max(dot(N,H),0.),VH=max(dot(V,H),0.);
+  vec3 amb=shLight(N)*ao*mix(mix(.72,1.,st),.06+.94*st,uNight); vec3 bounce=vec3(1.1,1.08,1.0)*max(-N.y,0.)*.35*ao*st; vec3 F0=mix(vec3(.04),alb,metal); vec3 dif=alb*(1.-metal);
+  vec3 c=dif*(amb+bounce+uSunCol/PI*NL*sh); float r2=max(rough,.06); float sp=ggx(NH,r2)*smith(max(NL,.001),NV,r2); vec3 F=F0+(1.-F0)*p5(1.-VH); c+=uSunCol*NL*sh*sp*F; vec2 b=envBRDF(NV,rough); vec3 R=reflect(-V,N); float so=clamp(pow(NV+ao,exp2(-16.*rough-1.))-1.+ao,0.,1.); so*=mix(.35,1.,smoothstep(-.35,.25,R.y+.25)); c+=envSpec(R,rough)*(F0*b.x+b.y)*so*mix(mix(.6,1.,st),.12+.88*st,uNight);
+  if(coat>0.){ float Fc=(.04+.96*p5(1.-NV))*coat; c*=1.-Fc*.8; c+=(envSpec(R,.06)*mix(mix(.6,1.,st),.12+.88*st,uNight)+lampsIn(vP,R)*st)*Fc*clamp(so*1.2,0.,1.); float sc=ggx(NH,.10)*smith(max(NL,.001),NV,.10); c+=uSunCol*NL*sh*min(sc,60.)*(.04+.96*p5(1.-VH))*coat; }
   c+=emit; o=vec4(fog(c,vP),uAlpha); }`;
 
 const DVS = /* glsl */`
@@ -104,7 +104,7 @@ in vec3 vP,vN,vC,vON; in vec2 vUv; in float vK; in float vLiv; in vec4 vAux; out
 float aa(float d){ float w=fwidth(d)*.75+1e-5; return smoothstep(-w,w,d); }
 //LIVERY
 void main(){ vec4 t=texture(uDecal,vUv); if(t.r<.02) discard; float a=smoothstep(.12,.80,t.r); vec3 N=normalize(vN),V=normalize(uCam-vP); float me,ro; vec3 under=livery(vC,vON,me,ro); float l=dot(under,vec3(.25,.65,.10)); vec3 ink; if(vK<.5) ink=vec3(.008); else if(vK<1.5) ink=l<.20?vec3(.80,.79,.76):vec3(.012,.014,.018); else if(vK>3.5) ink=vec3(.74); else if(vK<2.5) ink=mix(vec3(.55,.01,.01),vec3(.8),t.g); else ink=mix(vec3(.02,.09,.45),vec3(.85),t.g);
-  float st=statAt(vP.xz-uSunDir.xz/uSunDir.y*(vP.y-uGround)).r,sh=dynShadow(vP,N)*st; float NL=max(dot(N,uSunDir),0.),NV=max(dot(N,V),.02); vec3 H=normalize(V+uSunDir); vec3 c=ink*(shLight(N)*.85+uSunCol/PI*NL*sh); float Fc=.04+.96*p5(1.-NV); c=c*(1.-Fc*.8)+envSpec(reflect(-V,N),.08)*Fc*.8+uSunCol*NL*sh*min(ggx(max(dot(N,H),0.),.12)*smith(max(NL,.001),NV,.12),40.)*.05; o=vec4(fog(c,vP),a); }`;
+  float st=statAt(vP-uSunDir/uSunDir.y*(vP.y-uGround)).r,sh=dynShadow(vP,N)*st; float NL=max(dot(N,uSunDir),0.),NV=max(dot(N,V),.02); vec3 H=normalize(V+uSunDir); vec3 c=ink*(shLight(N)*.85+uSunCol/PI*NL*sh); float Fc=.04+.96*p5(1.-NV); c=c*(1.-Fc*.8)+envSpec(reflect(-V,N),.08)*Fc*.8+uSunCol*NL*sh*min(ggx(max(dot(N,H),0.),.12)*smith(max(NL,.001),NV,.12),40.)*.05; o=vec4(fog(c,vP),a); }`;
 
 export class CarKit {
   constructor(bin, head) {

@@ -21,6 +21,8 @@ export const SPEC = {
   gearTop: [104, 138, 172, 206, 240, 275, 311, 350], reverseTop: 38,
 };
 const FZN = SPEC.mass * G / 4;
+// the part of a sideways slope that goes beyond what every road has to let the rain run off
+export const steep = t => t - clamp(t, -.03, .03);
 // steady cornering acceleration the tyres can carry at a speed, load sensitivity included
 export function latCap(P, v, grip = 1, dirty = 0) { const F = 1 + P.kl * v * v * (1 - dirty) / (P.mass * G); return grip * P.mu * (1 - P.loadSens * (F * 1.15 - 1)) * P.latEff * G * F; }
 const TORQUE = [[3000, .42], [4000, .56], [5000, .66], [6000, .75], [7000, .835], [8000, .905], [9000, .965], [9800, 1], [10500, .985], [10900, .6], [11200, 0]];
@@ -61,10 +63,10 @@ export class Car {
     this.x = o.x; this.z = o.z; this.yaw = o.yaw;
     this.vx = speed; this.vy = 0; this.r = 0;
     this.track.locate(this.x, this.z, s, this.loc);
-    this.hz = o.y; this.vhz = 0; this.pitch = 0; this.vp = 0; this.roll = 0; this.vr = 0;
+    const up = this.track.at(this.track.grade, s); this.hz = o.y; this.vhz = speed * up; this.pitch = Math.atan(up); this.vp = 0; this.roll = 0; this.vr = 0; // put down at speed on a slope, it already follows the road instead of taking off
     this.ax = 0; this.ay = 0; this.steer = 0; this.throttle = 0; this.brake = 0;
     this.gear = speed < 1 ? 1 : 1; this.shiftT = 0; this.rpm = P.idle; this.clutch = 0; this.limiter = 0;
-    for (const w of this.w) { w.omega = speed / P.R; w.alpha = w.kappa = w.slip = 0; w.ground = o.y; w.lastComp = w.comp = 0; w.heat = 0; }
+    for (const w of this.w) { w.omega = speed / P.R; w.alpha = w.kappa = w.slip = 0; w.ground = o.y + w.x * up; w.lastComp = w.comp = 0; w.heat = 0; }
     if (speed > 1) { while (this.gear < 8 && speed * 3.6 > P.gearTop[this.gear - 1] * .93) this.gear++; this.rpm = this.wheelRpm(); }
     this.reverse = false; this.stopT = 0; this.offTrack = 0; this.wheelsOff = 0; this.kerb = 0; this.scrape = 0; this.shiftEvent = 0; this.airborne = false;
     this.hold = false;
@@ -241,7 +243,7 @@ export class Car {
       if (Math.abs(this.r) > Math.abs(rRef) || ex * rRef < 0) MZ -= clamp(ex * P.Iz * 5.5 * A.esc, -7600, 7600);
       MZ -= clamp((Math.abs(betaR) - P.apR * 1.2), 0, .5) * -Math.sign(betaR) * P.Iz * 9 * A.esc * 0;
     }
-    const ax = FX / P.mass, ay = FY / P.mass;
+    const ax = FX / P.mass, ay = FY / P.mass, tilt = T.bank[loc.i] * dYawC, lean = steep(tilt), press = lean ? P.mass * clamp(-this.ay * lean, -6, 25) : 0; // press: a banked corner pushes the car into the road
     this.ax += (ax - this.ax) * Math.min(1, dt * 25); this.ay += (ay - this.ay) * Math.min(1, dt * 25);
 
     // ---- integrate the plane
@@ -257,13 +259,13 @@ export class Car {
     this.z += (this.vx * c2 - this.vy * s2) * dt;
 
     // ---- heave, pitch, roll
-    this.vhz += ((sumFz - down) / P.mass - G) * dt;
+    this.vhz += ((sumFz - down - press) / P.mass - G) * dt;
     this.vp += (mPitch + FX * P.h - dfF * P.a + dfR * P.b) / P.Ipitch * dt;
     this.vr += (mRoll + FY * P.h) / P.Iroll * dt;
     this.vp *= 1 - dt * 1.5; this.vr *= 1 - dt * 3;
     this.hz += this.vhz * dt; this.pitch += this.vp * dt; this.roll += this.vr * dt;
     if (this.pitch > .24) { this.pitch = .24; this.vp = 0; } else if (this.pitch < -.24) { this.pitch = -.24; this.vp = 0; }
-    if (this.roll > .15) { this.roll = .15; this.vr = 0; } else if (this.roll < -.15) { this.roll = -.15; this.vr = 0; }
+    if (this.roll > tilt + .15) { this.roll = tilt + .15; this.vr = 0; } else if (this.roll < tilt - .15) { this.roll = tilt - .15; this.vr = 0; }
     // floor touching the ground
     const ride = this.hz - (W[0].ground + W[1].ground + W[2].ground + W[3].ground) * .25;
     this.scrape = ride < -.026 && v > 30 ? Math.min(1, (-.026 - ride) * 90) : 0;

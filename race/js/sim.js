@@ -5,6 +5,8 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1]; // team race: what each finishing place is worth
 const ELIM = { first: 45, every: 30 }, PASS = { time: 45, bonus: 6, gap: 78 };
+const RUSH = { gap: 600, spare: 6, pay: [[1.62, .042], [1.44, .038], [1.29, .032], [1.17, .024]], least: .72 }; // gates: metres apart, seconds in hand at the start, share of the ideal time paid for the next stretch and how fast that falls, by level
+const HUNT = { time: 55, hold: 20, pace: [.70, .76, .80, .83], more: [.028, .024, .021, .018], chase: .075 };
 
 export class Sim {
   constructor(track, ground, world) {
@@ -14,17 +16,19 @@ export class Sim {
   }
   // entries: [{player, livery, num, name, skill, side}] in grid order. rule: '' plain, 'team' points for two sides,
   // 'elim' the last car goes every half minute, 'pass' overtake as many as possible before the clock runs out
-  setup(mode, entries, laps, rule = '', out = [0, 0]) {
-    this.mode = mode; this.laps = laps; this.rule = rule; this.cut = ELIM.first; this.left = PASS.time; this.passed = 0; this.over = false; this.time = 0; this.cars = []; this.events.length = 0; this.phase = mode === 'race' ? 'grid' : 'run'; this.lights = 0; this.finishOrder = [];
+  // 'rush' gates that pay seconds, 'chase' one car after the other has to be caught and kept behind, 'drill' one corner against the clock: out is where it starts, opt.len its length
+  setup(mode, entries, laps, rule = '', out = [0, 0], opt = {}) {
+    this.opt = opt; this.cuts = []; this.gates = 0; this.gate = this.hunt = null; this.mode = mode; this.laps = laps; this.rule = rule; this.cut = ELIM.first; this.left = PASS.time; this.passed = 0; this.over = false; this.time = 0; this.cars = []; this.events.length = 0; this.phase = mode === 'race' ? 'grid' : 'run'; this.lights = 0; this.finishOrder = [];
     entries.forEach((e, i) => {
       const c = new Car(this.track, this.ground, this.spec); c.meta = e; c.idx = i;
       if (mode === 'race') { c.reset(this.track.startLine - 8 * i - 3.6, i % 2 ? -3.3 : 3.3); c.hold = true; } else { const s = this.track.wrapS(out[0] + (rule === 'pass' && i ? 20 + i * PASS.gap : 0)), k = Math.floor(s); c.reset(s, this.track.rl[k], i ? 40 : out[1]); }
       if ((!e.player && !e.peer) || e.auto) { c.driver = new Driver(c, this.track, skillProfile(this.track, this.track.rl, this.spec, e.skill ?? 1), { pace: e.pace ?? 1 }); c.assist = { tc: 1, abs: 1, esc: 1, counter: 1, auto: true }; c.react = .16 + Math.random() * .22; }
-      c.lap = { n: 0, start: 0, time: 0, last: null, best: null, sec: 0, s1: null, s2: null, sectors: [], valid: true, trace: new Float32Array(this.nStep + 1).fill(-1), prog: 0, offT: 0 };
+      c.lap = this.clean();
       c.progress = this.track.delta(c.loc.s, 0); c.lastS = c.loc.s; c.finished = false; c.ghostT = 0; c.stuckT = 0; c.wrongT = 0; c.contact = 0; c.total = 0; this.cars.push(c);
     });
-    this.player = this.cars.find(c => c.meta.player); if (rule === 'pass') for (const c of this.cars) if (c !== this.player) { const v = c.driver.profile.v[Math.floor(c.loc.s)] * c.driver.pace; c.reset(c.loc.s, c.loc.n, v); c.lastS = c.loc.s; } this.rank();
+    this.player = this.cars.find(c => c.meta.player); if (rule === 'rush') this.setGate(); if (rule === 'chase') { for (const c of this.cars) if (c !== this.player) this.park(c); this.hunt = { n: 0 }; this.call(); } this.out = out; if (rule === 'drill') this.retry(); if (rule === 'pass') for (const c of this.cars) if (c !== this.player) { const v = c.driver.profile.v[Math.floor(c.loc.s)] * c.driver.pace; c.reset(c.loc.s, c.loc.n, v); c.lastS = c.loc.s; } this.rank();
   }
+  clean() { return { n: 0, start: 0, time: 0, last: null, best: null, sec: 0, s1: null, s2: null, sectors: [], valid: true, trace: new Float32Array(this.nStep + 1).fill(-1), prog: 0, offT: 0 }; }
   emit(type, d = {}) { this.events.push({ type, ...d }); }
 
   step(dt) {
@@ -36,16 +40,44 @@ export class Sim {
     for (const c of this.cars) if (!c.gone) c.remote ? c.follow(dt) : c.step(dt);
     this.contacts(dt);
     for (const c of this.cars) if (!c.gone) this.timing(c, dt);
-    if (this.rule === 'elim') this.eliminate(dt); else if (this.rule === 'pass') this.overtaking(dt);
+    if (this.rule === 'elim') this.eliminate(dt); else if (this.rule === 'pass') this.overtaking(dt); else if (this.rule === 'rush') this.rushing(dt); else if (this.rule === 'chase') this.hunting(dt); else if (this.rule === 'drill') this.drilling();
     if (this.tick % 12 === 0) this.rank();
   }
 
   // the last car on the road is taken out each time the clock runs down; whoever is left alone has won
   eliminate(dt) {
     for (const c of this.cars) if (c.cut && !c.gone && (c.leave -= dt) < 0 && c !== this.player) { c.gone = c.out = true; c.vx = c.vy = 0; }
-    if (this.over || (this.phase !== 'race' && this.phase !== 'finish')) return; if ((this.cut -= dt) > 0) return; this.cut += ELIM.every; this.rank(); const live = this.order.filter(c => !c.cut), c = live.at(-1); if (live.length < 2) return;
-    c.cut = live.length; c.cutTime = c.total; c.ghostT = 1e9; c.leave = 5; if (c.driver) { c.driver.pace *= .62; c.retired = true; } this.emit('cut', { car: c, left: live.length - 1 }); if (live.length === 2) { this.over = true; live[0].finished = true; live[0].finishTime = live[0].total; this.emit('won', { car: live[0] }); } this.rank();
+    if (this.over || (this.phase !== 'race' && this.phase !== 'finish')) return; const net = this.netClock; this.cut = net ? ELIM.first + ELIM.every * this.cuts.length - net() : this.cut - dt; if (this.waits?.()) return; // online one phone decides for everybody
+    if (net) { const on = this.cars.filter(c => !c.cut), gone = on.filter(c => c.out); if (gone.length && on.length - gone.length === 1) { this.takeOut(gone[0]); return; } } if (this.cut > 0) return; this.cut += ELIM.every; this.rank(); this.takeOut(this.order.filter(c => !c.cut).at(-1));
   }
+  takeOut(c) {
+    const live = this.order.filter(q => !q.cut), now = q => (this.netClock ? this.netClock() : q.total); if (!c || c.cut || live.length < 2) return; this.cuts.push(c.idx);
+    c.cut = live.length; c.cutTime = now(c); c.ghostT = 1e9; c.leave = 5; if (c.driver) { c.driver.pace *= .62; c.retired = true; } this.emit('cut', { car: c, left: live.length - 1 }); if (live.length === 2) { const w = live.find(q => q !== c); this.over = true; w.finished = true; w.finishTime = now(w); this.emit('won', { car: w }); } this.rank();
+  }
+  // gates along the road pay seconds, fewer and fewer. It ends when the clock has run out
+  rushing(dt) {
+    if (this.over || this.phase !== 'run') return; this.left -= dt; if (this.player.progress >= this.gate.at) { const by = this.gate.pay; this.gates++; this.left += by; this.setGate(); this.emit('gate', { n: this.gates, by }); } if (this.left <= 0) { this.left = 0; this.over = true; this.emit('time', { n: this.gates }); }
+  }
+  setGate() {
+    const T = this.track, st = T.length / Math.max(4, Math.round(T.length / RUSH.gap)), [f, d] = RUSH.pay[this.opt.level ?? 1], from = this.gate?.at ?? this.player.progress, par = a => { let t = 0; for (let s = Math.floor(a); s < a + st; s++) t += 1 / Math.max(8, this.profile.v[Math.floor(T.wrapS(s))]); return t; };
+    if (!this.gate) this.left = par(from) * f + RUSH.spare; this.gate = { at: from + st, s: T.wrapS(from + st), pay: Math.round(par(from + st) * Math.max(RUSH.least, f - d * this.gates) * 10) / 10 };
+  }
+  // one rival at a time: catch him, get past, keep him behind for a while. Each one is faster than the last
+  hunting(dt) {
+    if (this.over || this.phase !== 'run') return; const H = this.hunt, me = this.player, c = H.car, d = c.progress - me.progress; for (const o of this.cars) if (o !== me && o !== c && !o.gone && o.progress - me.progress < -150) this.park(o);
+    if (H.hold) {
+      if ((H.t += dt) > 2.5) c.driver.pace = H.fast; if (d > 5.6) { H.hold = false; c.driver.pace = H.slow; this.emit('lost', { car: c }); } else if ((H.keep -= dt) <= 0) { H.n++; c.driver.pace = H.slow * .8; this.emit('beat', { car: c, n: H.n }); this.call(); }
+    } else { this.left -= dt; if (d < -5.6) { H.hold = true; H.keep = HUNT.hold; H.t = 0; this.emit('caught', { car: c }); } else if (this.left <= 0) { this.left = 0; this.over = true; this.emit('time', { n: H.n }); } }
+  }
+  park(c) { c.gone = c.out = true; c.ghostT = 1e9; c.vx = c.vy = 0; }
+  // the next rival joins further on, behind a bend if there is one
+  call() {
+    const H = this.hunt, T = this.track, me = this.player, L = this.cars.filter(c => c !== me), c = L[H.n % L.length], i = me.loc.i, turn = a => Math.abs(Math.atan2(Math.sin(T.yaw[(i + a) % T.N] - T.yaw[i]), Math.cos(T.yaw[(i + a) % T.N] - T.yaw[i]))); let a = 170; while (a < 290 && turn(a) < .7) a += 10;
+    const to = me.progress + a, s = T.wrapS(to), k = Math.floor(s); H.slow = Math.min(.985, HUNT.pace[this.opt.level ?? 1] + HUNT.more[this.opt.level ?? 1] * H.n); H.fast = Math.min(1, H.slow + HUNT.chase); H.car = c; H.hold = false; this.left = HUNT.time;
+    c.gone = c.out = c.finished = false; c.ghostT = 0; c.stuckT = 0; c.driver.pace = H.slow; c.driver.offset = c.driver.offsetT = 0; c.reset(s, T.rl[k], c.driver.profile.v[k] * H.slow); c.progress = to; c.lastS = c.loc.s; c.lapN = undefined;
+  }
+  // one corner: from a flying start to a line behind it
+  drilling() { const c = this.player, d = c.progress - this.from - this.opt.len; if (this.over || d < 0) return; this.over = true; const t = c.lap.time - d / Math.max(c.speed, 5); this.emit('drill', { t, valid: c.lap.valid }); }
   // slower cars are spread along the road ahead; one that has been passed and dropped out of sight joins again further on
   overtaking(dt) {
     if (this.over || this.phase !== 'run') return; const me = this.player, T = this.track; this.left -= dt; let front = me.progress; for (const c of this.cars) if (c !== me && c.progress > front) front = c.progress;
@@ -103,9 +135,9 @@ export class Sim {
     if (W) for (const c of C) {
       if (c.remote) continue;
       const B = c.loc.n > 0 ? W.barrier(0, c.loc.i) + this.track.wl[c.loc.i] : W.barrier(1, c.loc.i) + this.track.wr[c.loc.i]; if (Math.abs(c.loc.n) < B - 5.5) continue;
-      const L = W.near(c.x, c.z, 3.6); if (!L.length) continue; const q = this.corners(c);
+      const L = W.near(c.x, c.z, 3.6, c.loc.s); if (!L.length) continue; const q = this.corners(c);
       for (const i of L) {
-        const ax = W.seg[i * 5], az = W.seg[i * 5 + 1], nx = W.nx[i], nz = W.nz[i], tx = -nz, tz = nx, dx = W.seg[i * 5 + 2] - ax, dz = W.seg[i * 5 + 3] - az, l = W.len[i], ux = dx / l, uz = dz / l, soft = W.seg[i * 5 + 4] > 0;
+        const ax = W.seg[i * 5], az = W.seg[i * 5 + 1], nx = W.nx[i], nz = W.nz[i], tx = -nz, tz = nx, dx = W.seg[i * 5 + 2] - ax, dz = W.seg[i * 5 + 3] - az, l = W.len[i], ux = dx / l, uz = dz / l, soft = W.soft[i] > 0;
         for (let k = 0; k < 16; k += 2) {
           const px = q[k], pz = q[k + 1], d = (px - ax) * nx + (pz - az) * nz, u = (px - ax) * ux + (pz - az) * uz; if (d >= 0 || d < -2.6 || u < -.15 || u > l + .15) continue;
           const [vx, vz] = this.velAt(c, px, pz), vn = vx * nx + vz * nz, vt = vx * tx + vz * tz; c.x += nx * -d * .45; c.z += nz * -d * .45; if (vn < 0) {
@@ -114,7 +146,7 @@ export class Sim {
         }
       }
     }
-    for (let a = 0; a < C.length; a++) for (let b = a + 1; b < C.length; b++) { const p = C[a], q = C[b]; if (p.ghostT > 0 || q.ghostT > 0 || (p.remote && q.remote)) continue; if ((p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 36) this.pair(p, q); }
+    for (let a = 0; a < C.length; a++) for (let b = a + 1; b < C.length; b++) { const p = C[a], q = C[b]; if (p.ghostT > 0 || q.ghostT > 0 || (p.remote && q.remote)) continue; if ((p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 36 && Math.abs(p.hz - q.hz) < 3) this.pair(p, q); }
   }
   // oriented boxes, separating axes
   pair(a, b) {
@@ -133,7 +165,7 @@ export class Sim {
     // the distance counted has to agree with where the car is. After a short cut over the grass it is put right; whoever turns up on a different part of the circuit is taken back to where he left it
     const gap = T.delta(s, T.wrapS(c.progress)); if (Math.abs(gap) < 400) { c.progress += gap; c.strayT = 0; } else if (this.strays && (c.strayT = (c.strayT || 0) + dt) > 1.2) { this.rescue(c, T.wrapS(c.progress)); return; } if (c.ghostT > 0) c.ghostT -= dt;
     if (this.phase === 'run' || this.phase === 'race' || this.phase === 'finish') c.total += dt;
-    const run = this.phase !== 'grid' && this.phase !== 'idle'; if (!run) return; const lapN = Math.floor(c.progress / T.length);
+    const run = this.phase !== 'grid' && this.phase !== 'idle'; if (!run) return; if (this.rule === 'drill') { this.practise(c, dt); return; } const lapN = Math.floor(c.progress / T.length);
     if (L.open) { L.time += dt; const k = Math.floor(s / this.dStep); if (L.trace[k] < 0 && Math.abs(c.progress - (L.base + s)) < 30) L.trace[k] = L.time; if (L.sec === 0 && s >= T.sectors[0] && s < T.sectors[0] + 400) { L.s1 = L.time; L.sec = 1; this.emit('sector', { car: c, k: 0, t: L.s1 }); } else if (L.sec === 1 && s >= T.sectors[1] && s < T.sectors[1] + 400) { L.s2 = L.time - L.s1; L.sec = 2; this.emit('sector', { car: c, k: 1, t: L.s2 }); } }
     // track limits: all four wheels beyond the line
     if (c.wheelsOff === 4 && c.speed > 12) { c.offT = (c.offT || 0) + dt; if (c.offT > .25 && L.valid && L.open) { L.valid = false; this.emit('limits', { car: c }); } } else c.offT = 0;
@@ -148,6 +180,9 @@ export class Sim {
     if (c.driver && !c.hold && !c.finished) { if (c.speed < 2.2) { c.stuckT += dt; if (c.stuckT > 3.2) this.rescue(c); } else c.stuckT = Math.max(0, c.stuckT - dt * 2); }
     const fw = Math.sin(c.yaw) * c.loc.tx + Math.cos(c.yaw) * c.loc.tz; c.wrongT = fw < -.3 && c.speed > 3 ? c.wrongT + dt : 0;
   }
+  // back to where the run begins
+  retry() { const c = this.player, s = this.track.wrapS(this.out[0]); c.reset(s, this.track.at(this.track.rl, s), this.out[1]); c.tow = c.dirty = 0; c.progress = this.from = this.track.delta(c.loc.s, 0); c.lastS = c.loc.s; c.lapN = undefined; c.ghostT = c.stuckT = c.strayT = c.wrongT = c.offT = 0; c.finished = false; c.lap = this.clean(); c.lap.open = true; c.lap.n = 1; this.over = false; if (c.driver) c.driver.offset = c.driver.offsetT = 0; }
+  practise(c, dt) { const L = c.lap; if (!this.over) L.time += dt; if (c.wheelsOff === 4 && c.speed > 12) { c.offT = (c.offT || 0) + dt; if (c.offT > .25 && L.valid && !this.over) { L.valid = false; this.emit('limits', { car: c }); } } else c.offT = 0; const fw = Math.sin(c.yaw) * c.loc.tx + Math.cos(c.yaw) * c.loc.tz; c.wrongT = fw < -.3 && c.speed > 3 ? c.wrongT + dt : 0; }
   // a computer car that another phone was running until now
   adopt(c) { const q = c.remote?.q; if (q) { c.vx = q.vx; c.vy = 0; c.r = 0; c.gear = q.gear; for (const w of c.w) w.omega = c.vx / c.P.R; } c.remote = null; c.hold = false; const n = Math.floor(c.progress / this.track.length); c.lapN = n; c.lap.n = n + 1; c.lap.open = true; c.lap.base = n * this.track.length; c.lap.sec = 0; c.lastS = c.loc.s; c.ghostT = 0; if (c.driver) c.driver.offset = c.loc.n - this.track.at(this.track.rl, c.loc.s); }
   // race laps are open from lights out

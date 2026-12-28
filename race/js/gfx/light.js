@@ -5,20 +5,23 @@ import * as THREE from '../../lib/three.module.min.js';
 export const SUN_AZ = 250, SUN_EL = 27, SKY_MAX = 40, SKY_POW = 1.6;
 const az = SUN_AZ * Math.PI / 180, el = SUN_EL * Math.PI / 180;
 export const SUN_DIR = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
-export const SUN_COL = new THREE.Vector3(90, 79, 61); // irradiance on a surface facing the sun
+export const SUN_COL = new THREE.Vector3(90, 79, 61); // irradiance on a surface facing the sun. After dark both stand for the floodlights, which come from above on all sides
 
 export const U = { // uniforms shared by reference
   uSunDir: { value: SUN_DIR }, uSunCol: { value: SUN_COL }, uSH: { value: Array.from({ length: 9 }, () => new THREE.Vector3()) },
   uEnv: { value: null }, uHorizon: { value: null }, uFog: { value: new THREE.Vector4(1 / 3400, .74, .80, 0) }, // haze density, haze brightness, sky brightness
   uShadow: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uShadowPx: { value: 1 / 2048 },
   uStat: { value: null }, uStatBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uTime: { value: 0 },
+  uNight: { value: 0 }, uStatOut: { value: new THREE.Vector2(1, 1) }, uGlow: { value: new THREE.Vector3() }, // after dark; light where the baked picture ends; shine of the town over the horizon
+  uRoadP: { value: new THREE.Vector4(0, 0, 0, 1) }, uLamp: { value: new THREE.Vector4(0, 38, 13, 15) }, // the road at the car: a point on it and its direction; the lamps beside it: how far along, spacing, distance, height
+  uDeck: { value: new THREE.Vector4(0, 0, 1e6, 0) }, uDeckD: { value: new THREE.Vector3(1, 0, 0) }, // a bridge that carries the road: its middle, the height from which things are on it, half its length; its direction, half its width
   uCam: { value: new THREE.Vector3() },
 };
 
 export const HEAD = /* glsl */`
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DShadow;
 #define PI 3.14159265
-uniform vec3 uSunDir, uSunCol, uCam; uniform vec3 uSH[9]; uniform sampler2D uEnv, uHorizon, uStat; uniform vec4 uStatBox, uFog; uniform float uTime, uShadowOn, uShadowPx;
+uniform vec3 uSunDir, uSunCol, uCam; uniform vec3 uSH[9]; uniform sampler2D uEnv, uHorizon, uStat; uniform vec4 uStatBox, uFog, uRoadP, uLamp; uniform float uTime, uShadowOn, uShadowPx, uNight; uniform vec2 uStatOut; uniform vec3 uGlow, uDeckD; uniform vec4 uDeck;
 uniform sampler2DShadow uShadow; uniform mat4 uShadowM;
 `;
 export const LIGHT = /* glsl */`
@@ -36,12 +39,16 @@ float ggx(float nh,float r){ float a=r*r,d=nh*nh*(a*a-1.)+1.; return a*a/(PI*d*d
 float smith(float nl,float nv,float r){ float k=r*r*.5; return .25/((nl*(1.-k)+k)*(nv*(1.-k)+k)); }
 vec2 envBRDF(float nv,float r){ vec4 c0=vec4(-1.,-.0275,-.572,.022),c1=vec4(1.,.0425,1.04,-.04),q=r*c0+c1; float a=min(q.x*q.x,exp2(-9.28*nv))*q.x+q.y; return vec2(-1.04,1.04)*a+q.zw; }
 float dynShadow(vec3 p,vec3 n){ if(uShadowOn<.5) return 1.; vec4 q=uShadowM*vec4(p+n*.018,1.); vec3 c=q.xyz*.5+.5; vec2 e=abs(q.xy); float ed=max(e.x,e.y); if(ed>.985||c.z>1.) return 1.; vec2 t=vec2(1.2,-1.2)*uShadowPx; float z=c.z-.0012,s=2.*texture(uShadow,vec3(c.xy,z))+texture(uShadow,vec3(c.xy+t.xx,z))+texture(uShadow,vec3(c.xy+t.xy,z))+texture(uShadow,vec3(c.xy+t.yx,z))+texture(uShadow,vec3(c.xy+t.yy,z)); return mix(s/6.,1.,smoothstep(.86,.985,ed)); }
-vec2 statAt(vec2 xz){ vec2 u=(xz-uStatBox.xy)*uStatBox.zw; if(any(lessThan(u,vec2(0.)))||any(greaterThan(u,vec2(1.)))) return vec2(1.); vec2 t=texture(uStat,u).rg; float d=1.-t.g; t.g+=.24*d*d*d; return t; } /* light also gets in from the sides: ground under a stand is dim, not black */
+vec2 statAt(vec2 xz){ vec2 u=(xz-uStatBox.xy)*uStatBox.zw; if(any(lessThan(u,vec2(0.)))||any(greaterThan(u,vec2(1.)))) return uStatOut; vec2 t=texture(uStat,u).rg; float d=1.-t.g; t.g+=.24*d*d*d*(1.-uNight); return t; } /* light also gets in from the sides: ground under a stand is dim, not black */
+vec2 statAt(vec3 p){ vec2 q=p.xz-uDeck.xy,t=statAt(p.xz); return p.y>uDeck.z&&abs(q.x*uDeckD.y-q.y*uDeckD.x)<uDeckD.z?mix(t,vec2(1.),smoothstep(uDeck.w,uDeck.w-6.,abs(dot(q,uDeckD.xy)))):t; } /* the picture shows the ground, not what lies on a bridge above it */
 // How the picture is stored until it is finished: close to what the eye sees. Edges come out even against the bright sky, and ten bits a colour are enough.
 vec3 stow(vec3 c){ c=max(c,0.)*.125; return sqrt(c/(1.+c)); }
 // Things one can see through are laid over what is behind them in that form, which makes dark ones too strong and light ones too weak
 float thin(float a){ return a*(.55+.45*a); }
 float dense(float a){ a=1.-a; return 1.-a*a; }
+float h31(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
+// the lamps beside the road, seen in paint and glass: they sweep over a car that passes them
+vec3 lampsIn(vec3 p,vec3 r){ if(uNight<.5||r.y<.12) return vec3(0.); float t=uLamp.w/r.y; vec2 q=p.xz+r.xz*t-uRoadP.xy; float s=dot(q,uRoadP.zw)+uLamp.x,n=dot(q,vec2(uRoadP.w,-uRoadP.z)); float dn=abs(abs(n)-uLamp.z),ds=abs(fract(s/uLamp.y+(n>0.?0.:.5))-.5)*uLamp.y; return vec3(1.,.97,.90)*60.*exp(-(dn*dn*.30+ds*ds*.10))*smoothstep(.12,.3,r.y); }
 vec3 horizon(vec3 v){ return texture(uHorizon,vec2(atan(v.x,abs(v.z)<1e-6?1e-6:-v.z)/(2.*PI),.5)).rgb; }
 vec3 fog(vec3 c,vec3 wp){ vec3 d=wp-uCam; float l=length(d); vec3 v=d/max(l,.001); float f=1.-exp(-l*uFog.x*exp(-max(0.,wp.y-10.)*.004)); return mix(safe(c),horizon(v)*uFog.y,clamp(f,0.,1.)); }
 `;
@@ -57,8 +64,10 @@ const skyFS = /* glsl */`
 in vec3 vDir; out vec4 o; uniform sampler2D uSky; uniform float uDisc, uGround;
 void main(){ vec3 d=normalize(vDir); float e=asin(clamp(d.y,-1.,1.)); float v=1.-pow(max(e,0.)/(PI*.5),1./${SKY_POW.toFixed(1)}); vec3 c=texture(uSky,vec2(atan(d.x,-d.z)/(2.*PI),clamp(v,.0005,.9985))).rgb; c=c*c*${SKY_MAX.toFixed(1)}*mix(uFog.z,1.,uGround);
   float s=dot(d,uSunDir); c+=uDisc*(vec3(2600.,2200.,1500.)*smoothstep(.99995,.99998,s)+vec3(34.,27.,17.)*pow(max(s,0.),900.)+vec3(5.,4.2,3.)*pow(max(s,0.),60.));
+  if(uNight>.5){ float e=max(d.y,0.); c=mix(vec3(.040,.055,.105),vec3(.010,.014,.032),smoothstep(0.,.8,e))+uGlow*(exp(-e*11.)+.10*exp(-e*3.)); if(uGround<.5){ vec3 q=d*105.,id=floor(q); float r=h31(id); vec3 f=fract(q)-.5-(vec3(fract(r*91.7),fract(r*37.3),fract(r*13.9))-.5)*.5; c+=mix(vec3(1.,.86,.70),vec3(.75,.86,1.),fract(r*57.1))*step(.972,r)*fract(r*311.)*smoothstep(.17,.02,length(f))*1.5*smoothstep(.06,.30,d.y); }
+    else { float a=atan(d.x,-d.z)*3.5014,el=asin(clamp(d.y,-1.,1.)); float k=floor(a); vec2 z=vec2((fract(a)-.5)*.28*cos(el),el-.50-.12*sin(k*2.4)); c+=vec3(1.,.97,.90)*95.*exp(-dot(z,z)*520.); } }
   vec3 h=horizon(d); float lo=smoothstep(.028,-.004,d.y); c=mix(c,h*uFog.y,lo*.85);
-  if(uGround>.5){ float g=smoothstep(.0,-.02,d.y); vec3 gr=mix(vec3(1.7,2.0,1.15),vec3(1.60,1.58,1.55),smoothstep(-.02,-.15,d.y)); c=mix(c,gr,g); float tr=smoothstep(.055,.035,d.y+.018*sin(atan(d.x,-d.z)*23.)+.010*sin(atan(d.x,-d.z)*61.))*(1.-g); c=mix(c,vec3(.75,1.05,.5),tr*.9); }
+  if(uGround>.5){ float g=smoothstep(.0,-.02,d.y); vec3 gr=mix(vec3(1.7,2.0,1.15),vec3(1.60,1.58,1.55),smoothstep(-.02,-.15,d.y)); if(uNight>.5) gr=mix(vec3(.10),vec3(.95,.93,.88),smoothstep(-.05,-.30,d.y)); c=mix(c,gr,g); float tr=(1.-uNight)*smoothstep(.055,.035,d.y+.018*sin(atan(d.x,-d.z)*23.)+.010*sin(atan(d.x,-d.z)*61.))*(1.-g); c=mix(c,vec3(.75,1.05,.5),tr*.9); }
   o=vec4(c,1./3.); }`; // the alpha value tells the motion blur what a pixel belongs to: 0 a car, a third the sky, more than half everything else. It has only four steps.
 
 // With edge smoothing a pixel is shaded even if its middle lies outside the triangle, and values are then carried on past the
@@ -89,6 +98,7 @@ export function texture(img, o = {}) {
   t.generateMipmaps = o.mips ?? true; t.minFilter = o.mips === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = o.aniso ?? 1; if (o.format) { t.format = o.format; if (o.internal) t.internalFormat = o.internal; } if (img.from) { t.from = img.from; kept.push(t); } t.needsUpdate = true; return t;
 }
 
+export let mood = () => { }; // mood(night, glow): see buildSky
 export function buildSky(renderer, img) {
   const tex = texture(img, { mips: false, wrapT: THREE.ClampToEdgeWrapping });
   // read a small copy for ambient light and the haze colour
@@ -114,7 +124,14 @@ export function buildSky(renderer, img) {
   const geo = new THREE.SphereGeometry(1, 48, 24);
   const mk = (disc, ground) => mat(skyVS, skyFS, { uSky: { value: tex }, uDisc: { value: disc }, uGround: { value: ground } }, { side: THREE.BackSide, depthWrite: false, depthTest: true, raw: !!ground });
   const env = new THREE.Scene(), em = new THREE.Mesh(geo, mk(0, 1)); em.frustumCulled = false; env.add(em);
-  const reflections = () => { const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(env, 0, .1, 10); U.uEnv.value = rt.texture; ENVDEF = cubeDefines(rt.texture); pm.dispose(); }; reflections();
-  const sky = new THREE.Mesh(geo, mk(1, 0)); sky.frustumCulled = false; sky.renderOrder = 50; sky.name = 'sky'; sky.userData.remake = reflections;
+  const reflections = () => { const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(env, 0, .1, 10); U.uEnv.value = rt.texture; ENVDEF = cubeDefines(rt.texture); pm.dispose(); return rt; };
+  // two kinds of light: the afternoon sun, and floodlights after dark. What belongs to each is kept once it has been worked out
+  const day = { dir: SUN_DIR.clone(), col: SUN_COL.clone(), sh: U.uSH.value.map(v => v.clone()), hor: ht }, dark = { dir: new THREE.Vector3(.13, .985, .11).normalize(), col: new THREE.Vector3(64, 62.5, 58.5), sh: U.uSH.value.map((v, k) => (k === 0 ? new THREE.Vector3(3.7, 3.8, 4.0) : k === 1 ? new THREE.Vector3(1.2, 1.2, 1.25) : new THREE.Vector3())) };
+  mood = (night, glow = [0, 0, 0]) => {
+    const M = night ? dark : day; U.uNight.value = night ? 1 : 0; U.uGlow.value.set(...glow); SUN_DIR.copy(M.dir); SUN_COL.copy(M.col); M.sh.forEach((v, k) => U.uSH.value[k].copy(v)); U.uStatOut.value.set(night ? 0 : 1, night ? .012 : 1);
+    if (night) { dark.hor?.dispose(); const c = glow.map((v, k) => v * .75 + [.040, .055, .105][k]), px = new Uint16Array(256); for (let i = 0; i < 64; i++) { for (let k = 0; k < 3; k++) px[i * 4 + k] = THREE.DataUtils.toHalfFloat(c[k]); px[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1); } const t = dark.hor = new THREE.DataTexture(px, 64, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; }
+    U.uHorizon.value = M.hor; const key = night ? glow.join() : 'day'; if (M.key !== key || !M.env) { M.env?.dispose(); M.env = reflections(); M.key = key; } U.uEnv.value = M.env.texture; mood.now = [night, glow];
+  }; mood(false);
+  const sky = new THREE.Mesh(geo, mk(1, 0)); sky.frustumCulled = false; sky.renderOrder = 50; sky.name = 'sky'; sky.userData.remake = () => { day.env?.dispose(); dark.env?.dispose(); day.env = dark.env = null; mood(...mood.now); };
   return sky;
 }
