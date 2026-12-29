@@ -1,6 +1,6 @@
 // Driving aids for the player: a hand on the wheel that knows the road, and a foot that brakes before corners.
 // Neither replaces the player. The hand fills in what the player's own steering lacks and gives way when he wants to go elsewhere.
-import { skillProfile } from './driver.js';
+import { skillProfile, speedAt } from './driver.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 //             share of the missing steering that is added, share by which steering beyond the need is held back, the same near the edge of the road, seconds back to the line,
@@ -38,7 +38,7 @@ export class Aid {
   // throttle and brake, both 0 or 1 from the player; the foot lifts and brakes only as much as the corner ahead asks for
   feet(t, b) {
     const c = this.car, T = this.track, P = this.profile, v = c.speed; this.braking = false; if (v < 8 || c.hold || c.reverse) return [t, b];
-    const s = c.loc.s; let vt = 1e9; for (let d = 0; d <= 3 + v * .12; d += 2) vt = Math.min(vt, P.v[Math.floor(T.wrapS(s + d)) % T.N]);
+    const s = c.loc.s; let vt = 1e9; for (let d = 0; d <= 3 + v * .12; d += 2) vt = Math.min(vt, speedAt(P, Math.floor(T.wrapS(s + d)) % T.N, c.tg));
     const i = Math.floor(T.wrapS(s + 8)) % T.N, off = Math.abs(c.loc.n - T.rl[i]); const k = Math.abs(P.k[i]), hair = smooth(.035, .075, k); vt *= (1 - Math.min(.10 + .24 * hair, off * (.018 + .062 * hair) * Math.min(1, k * 90))) * (this.gentle ? 1 - .22 * hair : 1); /* off the fast line a hairpin is tighter still */ const e = vt - v;
     if (e < .7) t = Math.min(t, clamp(.42 + e * .85, 0, 1)); if (e < -.4) { const f = clamp((-e - .4) * .5, 0, 1); this.braking = f > .12; b = Math.max(b, f); } return [t, b];
   }

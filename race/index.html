@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>5.891 賽車</title>
-<meta name="description" content="手機打開就能玩的 3D 賽車。八條真實賽道、日賽和夜賽，自己跑圈速、打一整季錦標賽，或傳連結找朋友一起比。">
+<meta name="description" content="手機打開就能玩的 3D 賽車。十二條真實賽道，會下雨、輪胎會磨、要進站換胎。自己跑圈速、打一整季錦標賽，或傳連結找朋友一起比。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="5.891 賽車">
-<meta property="og:description" content="手機打開就能玩的 3D 賽車。八條真實賽道、日賽和夜賽，自己跑圈速、打一整季錦標賽，或傳連結找朋友一起比。">
+<meta property="og:description" content="手機打開就能玩的 3D 賽車。十二條真實賽道，會下雨、輪胎會磨、要進站換胎。自己跑圈速、打一整季錦標賽，或傳連結找朋友一起比。">
 <meta property="og:image" content="https://gpbrian6969.github.io/race/icon/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -23,37 +23,48 @@
 <link rel="icon" href="icon/48.png" type="image/png">
 <link rel="apple-touch-icon" href="icon/180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=982162f1">
-<script type="importmap">{"imports":{"./js/aid.js":"./js/aid.js?v=0ba93ed4","./js/audio.js":"./js/audio.js?v=8ae14171","./js/circuits.js":"./js/circuits.js?v=1f12cae8","./js/cup.js":"./js/cup.js?v=bea52941","./js/data.js":"./js/data.js?v=99fc4c7a","./js/driver.js":"./js/driver.js?v=94fe2512","./js/gfx/camera.js":"./js/gfx/camera.js?v=9a31c2cc","./js/gfx/carmesh.js":"./js/gfx/carmesh.js?v=b1d6c287","./js/gfx/cars.js":"./js/gfx/cars.js?v=c007b14f","./js/gfx/effects.js":"./js/gfx/effects.js?v=76009f4b","./js/gfx/gate.js":"./js/gfx/gate.js?v=4c11b1fd","./js/gfx/light.js":"./js/gfx/light.js?v=dd110a12","./js/gfx/pieces.js":"./js/gfx/pieces.js?v=38cfa280","./js/gfx/post.js":"./js/gfx/post.js?v=ff24898c","./js/gfx/scenery.js":"./js/gfx/scenery.js?v=83055499","./js/gfx/shadow.js":"./js/gfx/shadow.js?v=ab3711b4","./js/input.js":"./js/input.js?v=95a49172","./js/main.js":"./js/main.js?v=253d2ebf","./js/modes.js":"./js/modes.js?v=dfa68b0f","./js/net.js":"./js/net.js?v=11835573","./js/outlines.js":"./js/outlines.js?v=b45eac2a","./js/pace.js":"./js/pace.js?v=a1446d54","./js/pad.js":"./js/pad.js?v=47924f14","./js/physics.js":"./js/physics.js?v=8a1fbcdc","./js/place.js":"./js/place.js?v=828373d1","./js/rtc.js":"./js/rtc.js?v=89f8c09b","./js/sim.js":"./js/sim.js?v=df080ca0","./js/surface.js":"./js/surface.js?v=ed9e7358","./js/track.js":"./js/track.js?v=8b7fff9e","./js/ui.js":"./js/ui.js?v=f7c7e928","./js/world.js":"./js/world.js?v=3332d952","./lib/peers.min.js":"./lib/peers.min.js?v=892f379e","./lib/three.module.min.js":"./lib/three.module.min.js?v=08fd7545"}}</script>
-<link rel="modulepreload" href="js/aid.js?v=0ba93ed4">
-<link rel="modulepreload" href="js/audio.js?v=8ae14171">
-<link rel="modulepreload" href="js/circuits.js?v=1f12cae8">
-<link rel="modulepreload" href="js/cup.js?v=bea52941">
+<link rel="stylesheet" href="style.css?v=5f312fe0">
+<script type="importmap">{"imports":{"./js/aid.js":"./js/aid.js?v=3a3190b6","./js/audio.js":"./js/audio.js?v=e17850a2","./js/circuits.js":"./js/circuits.js?v=f5479357","./js/cup.js":"./js/cup.js?v=675eefa2","./js/data.js":"./js/data.js?v=99fc4c7a","./js/driver.js":"./js/driver.js?v=8ff26624","./js/garage.js":"./js/garage.js?v=e9c63a48","./js/gfx/air.js":"./js/gfx/air.js?v=01e033e3","./js/gfx/camera.js":"./js/gfx/camera.js?v=9a31c2cc","./js/gfx/carmesh.js":"./js/gfx/carmesh.js?v=3dc50380","./js/gfx/cars.js":"./js/gfx/cars.js?v=b1873160","./js/gfx/crew.js":"./js/gfx/crew.js?v=27a0bbb7","./js/gfx/effects.js":"./js/gfx/effects.js?v=f9c6a360","./js/gfx/gate.js":"./js/gfx/gate.js?v=4c11b1fd","./js/gfx/light.js":"./js/gfx/light.js?v=a61752fa","./js/gfx/pieces.js":"./js/gfx/pieces.js?v=38cfa280","./js/gfx/post.js":"./js/gfx/post.js?v=ff24898c","./js/gfx/scenery.js":"./js/gfx/scenery.js?v=cee0f441","./js/gfx/shadow.js":"./js/gfx/shadow.js?v=ab3711b4","./js/input.js":"./js/input.js?v=95a49172","./js/main.js":"./js/main.js?v=f1249281","./js/modes.js":"./js/modes.js?v=dfa68b0f","./js/net.js":"./js/net.js?v=708d2cbf","./js/outlines.js":"./js/outlines.js?v=28dfad63","./js/pace.js":"./js/pace.js?v=a1446d54","./js/pad.js":"./js/pad.js?v=47924f14","./js/paint.js":"./js/paint.js?v=d3225541","./js/photo.js":"./js/photo.js?v=9a298066","./js/physics.js":"./js/physics.js?v=e7c2a384","./js/pit.js":"./js/pit.js?v=60c9c176","./js/place.js":"./js/place.js?v=828373d1","./js/rewind.js":"./js/rewind.js?v=0bcda1f1","./js/rtc.js":"./js/rtc.js?v=dbc3bd27","./js/score.js":"./js/score.js?v=b70af2f7","./js/sim.js":"./js/sim.js?v=80b58380","./js/surface.js":"./js/surface.js?v=4d3aa806","./js/track.js":"./js/track.js?v=8b7fff9e","./js/tyres.js":"./js/tyres.js?v=9c738549","./js/ui.js":"./js/ui.js?v=d5a6d40b","./js/wall.js":"./js/wall.js?v=bf22dea5","./js/weather.js":"./js/weather.js?v=17a5e563","./js/world.js":"./js/world.js?v=3332d952","./lib/peers.min.js":"./lib/peers.min.js?v=892f379e","./lib/three.module.min.js":"./lib/three.module.min.js?v=08fd7545"}}</script>
+<link rel="modulepreload" href="js/aid.js?v=3a3190b6">
+<link rel="modulepreload" href="js/audio.js?v=e17850a2">
+<link rel="modulepreload" href="js/circuits.js?v=f5479357">
+<link rel="modulepreload" href="js/cup.js?v=675eefa2">
 <link rel="modulepreload" href="js/data.js?v=99fc4c7a">
-<link rel="modulepreload" href="js/driver.js?v=94fe2512">
+<link rel="modulepreload" href="js/driver.js?v=8ff26624">
+<link rel="modulepreload" href="js/garage.js?v=e9c63a48">
+<link rel="modulepreload" href="js/gfx/air.js?v=01e033e3">
 <link rel="modulepreload" href="js/gfx/camera.js?v=9a31c2cc">
-<link rel="modulepreload" href="js/gfx/carmesh.js?v=b1d6c287">
-<link rel="modulepreload" href="js/gfx/cars.js?v=c007b14f">
-<link rel="modulepreload" href="js/gfx/effects.js?v=76009f4b">
+<link rel="modulepreload" href="js/gfx/carmesh.js?v=3dc50380">
+<link rel="modulepreload" href="js/gfx/cars.js?v=b1873160">
+<link rel="modulepreload" href="js/gfx/crew.js?v=27a0bbb7">
+<link rel="modulepreload" href="js/gfx/effects.js?v=f9c6a360">
 <link rel="modulepreload" href="js/gfx/gate.js?v=4c11b1fd">
-<link rel="modulepreload" href="js/gfx/light.js?v=dd110a12">
+<link rel="modulepreload" href="js/gfx/light.js?v=a61752fa">
 <link rel="modulepreload" href="js/gfx/pieces.js?v=38cfa280">
 <link rel="modulepreload" href="js/gfx/post.js?v=ff24898c">
-<link rel="modulepreload" href="js/gfx/scenery.js?v=83055499">
+<link rel="modulepreload" href="js/gfx/scenery.js?v=cee0f441">
 <link rel="modulepreload" href="js/gfx/shadow.js?v=ab3711b4">
 <link rel="modulepreload" href="js/input.js?v=95a49172">
-<link rel="modulepreload" href="js/main.js?v=253d2ebf">
+<link rel="modulepreload" href="js/main.js?v=f1249281">
 <link rel="modulepreload" href="js/modes.js?v=dfa68b0f">
-<link rel="modulepreload" href="js/net.js?v=11835573">
-<link rel="modulepreload" href="js/outlines.js?v=b45eac2a">
+<link rel="modulepreload" href="js/net.js?v=708d2cbf">
+<link rel="modulepreload" href="js/outlines.js?v=28dfad63">
 <link rel="modulepreload" href="js/pace.js?v=a1446d54">
 <link rel="modulepreload" href="js/pad.js?v=47924f14">
-<link rel="modulepreload" href="js/physics.js?v=8a1fbcdc">
+<link rel="modulepreload" href="js/paint.js?v=d3225541">
+<link rel="modulepreload" href="js/photo.js?v=9a298066">
+<link rel="modulepreload" href="js/physics.js?v=e7c2a384">
+<link rel="modulepreload" href="js/pit.js?v=60c9c176">
 <link rel="modulepreload" href="js/place.js?v=828373d1">
-<link rel="modulepreload" href="js/sim.js?v=df080ca0">
-<link rel="modulepreload" href="js/surface.js?v=ed9e7358">
+<link rel="modulepreload" href="js/rewind.js?v=0bcda1f1">
+<link rel="modulepreload" href="js/score.js?v=b70af2f7">
+<link rel="modulepreload" href="js/sim.js?v=80b58380">
+<link rel="modulepreload" href="js/surface.js?v=4d3aa806">
 <link rel="modulepreload" href="js/track.js?v=8b7fff9e">
-<link rel="modulepreload" href="js/ui.js?v=f7c7e928">
+<link rel="modulepreload" href="js/tyres.js?v=9c738549">
+<link rel="modulepreload" href="js/ui.js?v=d5a6d40b">
+<link rel="modulepreload" href="js/wall.js?v=bf22dea5">
+<link rel="modulepreload" href="js/weather.js?v=17a5e563">
 <link rel="modulepreload" href="js/world.js?v=3332d952">
 <link rel="modulepreload" href="lib/three.module.min.js?v=08fd7545">
 </head>
@@ -74,6 +85,8 @@
     <canvas id="map" width="220" height="330"></canvas>
     <div id="dash"><div id="revs"></div><b id="gear">1</b><div id="spd"><b id="kmh">0</b><span>km/h</span></div></div>
     <div id="corner"></div>
+    <div id="tyres" hidden><i id="ty0"><u></u></i><i id="ty1"><u></u></i><i id="ty2"><u></u></i><i id="ty3"><u></u></i><b id="tyc">軟</b><span id="tyw"></span></div>
+    <div id="sky" hidden><svg id="skyi" viewBox="0 0 24 24" aria-hidden="true"></svg><span id="skyt">乾</span></div>
   </div>
 
   <!-- touch controls -->
@@ -86,8 +99,20 @@
     <button id="bpause" aria-label="暫停"><svg viewBox="0 0 24 24"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z"/></svg></button>
     <button id="bcam" aria-label="切換視角"><svg viewBox="0 0 24 24"><path d="M4 7h10a2 2 0 0 1 2 2v1.6l4-2.4v7.6l-4-2.4V15a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/></svg></button>
     <button id="bagain" aria-label="重來" hidden><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 1-6.7 5h2.7a4.5 4.5 0 1 0 4-2.5V11L6.5 6.5 12 2z"/></svg></button>
+    <button id="bpit" hidden><b id="bpitl">進站</b><span id="bpitd"></span></button>
+    <button id="brew" aria-label="倒帶" hidden><svg viewBox="0 0 24 24"><path d="M11.500 5v14L3 12zM20.500 5v14L12 12z"/></svg></button>
+    <div id="picks" hidden></div>
     <button id="breset" aria-label="回到賽道" hidden><i class="k b">B</i>回到賽道</button>
   </div>
+
+  <!-- taking pictures -->
+  <div id="photo" hidden><p>一指轉鏡頭，兩指縮放、移動</p><div><button id="phdone">完成</button><button id="phshot" class="main">拍照</button></div></div>
+
+  <!-- own colours -->
+  <div id="paint" hidden><div class="set" id="ptw" data-row="ptw"></div><div class="set" id="ptv" data-row="ptv"></div><button id="ptdone" class="main">完成</button></div>
+
+  <!-- turning back time -->
+  <div id="rewind" hidden><div class="bar"><i id="rwbar"></i></div><p id="rwt">倒帶</p><div><button id="rwmore">再倒 2.5 秒</button><button id="rwgo" class="main">從這裡繼續</button></div></div>
 
   <div id="lights" hidden><i></i><i></i><i></i><i></i><i></i></div>
   <div id="board" aria-live="polite"><div class="row"><b id="b1"></b></div><div class="row"><b id="b2"></b></div><div class="row"><b id="b3"></b></div></div>
@@ -114,6 +139,8 @@
       <button class="stat half" data-in="cup" id="bcup"><span>積分</span><b id="cuprec"></b></button>
       <div class="opt" data-k="team" data-in="trial race duel team elim pass cup chase rush drill nsolo nelim"><span>車隊</span><button class="prev" aria-label="上一個車隊">‹</button><b></b><button class="next" aria-label="下一個車隊">›</button></div>
       <div class="opt" data-k="side" data-in="nteam"><span>隊伍</span><button class="prev" aria-label="換隊">‹</button><b></b><button class="next" aria-label="換隊">›</button></div>
+      <button class="stat half" data-in="race duel team cup net" id="brules"><span>規則</span><b id="rulet"></b></button>
+      <button class="stat half" data-in="race duel team elim pass cup chase rush" id="bgarage"><span>車庫</span><b id="garaget"></b></button>
       <div class="opt hold" data-k="hold" data-in="trial race duel team elim pass cup chase rush drill"><span>握法</span><button class="prev" aria-label="換握法">‹</button><b></b><button class="next" aria-label="換握法">›</button></div>
     </div>
     <div class="go"><button id="start">出發</button><button id="bset" class="quiet">操作與設定</button><button id="bpad" class="quiet">手把</button></div>
@@ -128,6 +155,6 @@
 
   <div id="load"><h1>5.891</h1><div class="lamps"><i></i><i></i><i></i><i></i><i></i></div><p id="lmsg">賽道準備中</p></div>
 </div>
-<script type="module" src="js/main.js?v=253d2ebf"></script>
+<script type="module" src="js/main.js?v=f1249281"></script>
 </body>
 </html>

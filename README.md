@@ -2,7 +2,9 @@
 
 手機打開就能玩的 3D 賽車：**https://gpbrian6969.github.io/race/**
 
-八條賽道：銀石、蒙札、斯帕、紅牛環、鈴鹿、贊德福特，還有夜間比賽的巴林和新加坡。支援觸控和 Xbox 手把。
+十二條賽道：銀石、蒙札、斯帕、紅牛環、鈴鹿、贊德福特、摩納哥、奧斯汀、英特拉哥斯、蒙特婁，還有夜間比賽的巴林和新加坡。支援觸控和 Xbox 手把。
+
+輪胎有軟胎、中性胎、硬胎、半雨胎、全雨胎五種，會磨損、會升溫，可以進站換。天氣可以選晴天、陰天、下雨，或是比賽中途變天。開錯了可以倒帶，每個彎會打分數，比賽賺的點數可以在車庫升級和調校賽車，暫停時可以拍照。
 
 可以玩的模式：正賽、錦標賽（一整季累積積分）、計時賽（和自己或 2025 年桿位圈的幽靈車比）、一對一、追逐賽、團隊賽、淘汰賽、超車挑戰、限時闖關、彎道特訓，以及最多 8 人的連線對戰。
 
@@ -31,13 +33,13 @@
 | 用到的東西 | 來源 | 授權 |
 | --- | --- | --- |
 | 賽道中線與寬度 | [TUMFTM racetrack-database](https://github.com/TUMFTM/racetrack-database)，原始座標來自 © [OpenStreetMap 貢獻者](https://www.openstreetmap.org/copyright) | LGPL-3.0，ODbL |
-| 新加坡的賽道中線 | [f1-circuits](https://github.com/bacinger/f1-circuits) | MIT |
+| 新加坡和摩納哥的賽道中線 | [f1-circuits](https://github.com/bacinger/f1-circuits) | MIT |
 | 高低差與行車線的參考 | [TracingInsights 2025](https://github.com/TracingInsights/2025) | Apache-2.0 |
 | 樹木 | 用 [ez-tree](https://github.com/dgreenheck/ez-tree) 產生 | MIT |
 | 3D 繪圖 | [three.js](https://github.com/mrdoob/three.js) | MIT |
 | 連線 | [Trystero](https://github.com/dmotz/trystero)，內含 [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1) | MIT |
 | 數字字體 | [Sofia Sans](https://github.com/lettersoup/Sofia-Sans)（只取用到的字） | OFL-1.1 |
 
-`race/t/*/track.json` 是由 racetrack-database 的資料改成的（新加坡是由 f1-circuits 改成的）：重新取樣、對齊起終點線，並加上高低差、傾斜和行車線。由 racetrack-database 改成的那些檔案同樣以 LGPL-3.0 提供。
+`race/t/*/track.json` 是由 racetrack-database 的資料改成的（新加坡和摩納哥是由 f1-circuits 改成的）：重新取樣、對齊起終點線，並加上高低差、傾斜和行車線。由 racetrack-database 改成的那些檔案同樣以 LGPL-3.0 提供。
 
 車隊、贊助商和車輛外觀都是虛構的。這個遊戲和任何賽事、車隊、賽道的經營者都沒有關係。

@@ -7,7 +7,7 @@ const num = (v, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d), RATE =
 export const cleanName = s => String(s ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim().slice(0, 12);
 
 export class Net {
-  constructor() { this.status = 'off'; this.joined = 0; this.base = null; this.no = 1; this.members = []; this.me = ''; this.host = ''; this.off = 0; this.rtt = null; this.samples = []; this.seen = new Map(); this.echo = {}; this.race = null; this.name = ''; this.team = 0; this.side = 0; this.place = 0; this.opt = { laps: 3, ai: 1, tr: 0, ty: 0 }; this.onChange = () => { }; this.onRace = () => { }; this.onCuts = () => { }; }
+  constructor() { this.status = 'off'; this.joined = 0; this.base = null; this.no = 1; this.members = []; this.me = ''; this.host = ''; this.off = 0; this.rtt = null; this.samples = []; this.seen = new Map(); this.echo = {}; this.race = null; this.name = ''; this.team = 0; this.side = 0; this.place = 0; this.opt = { laps: 3, ai: 1, tr: 0, ty: 0, sky: 0, wear: 1, must: 1 }; this.onChange = () => { }; this.onRace = () => { }; this.onCuts = () => { }; }
   clock() { return performance.now(); }
   shared() { return this.clock() + (this.isHost ? 0 : this.off); } // the host's clock, in ms
   get racing() { return !!this.race && !this.race.over; }
@@ -58,14 +58,16 @@ export class Net {
     if (!this.isHost && H && !this.racing) { const g = this.readRace(H.d.g); if (g && g.id !== this.lastRace && g.m.some(q => q[0] === this.me) && g.t - this.shared() > 1500) { this.lastRace = g.id; this.join(g); } }
     if (this.race) this.feed(); if (key !== this.key) { this.key = key; this.onChange(); }
   }
-  readRace(g) { if (!g || typeof g !== 'object' || !Array.isArray(g.m) || g.m.length > 8 || !g.m.length || !num(g.t) || typeof g.id !== 'number') return null; return { id: g.id, t: g.t, laps: clamp(Math.round(num(g.laps, 3)), 1, 20), ai: clamp(Math.round(num(g.ai, -1)), -1, 3), tr: num(g.tr), ty: clamp(Math.round(num(g.ty)), 0, 2), m: g.m.map(q => [typeof q?.[0] === 'string' ? q[0].slice(0, 64) : '', clamp(Math.round(num(q?.[1])), 0, 4), clamp(Math.round(num(q?.[2], 1)), 1, 99), num(q?.[3]) ? 1 : 0]) }; }
+  // weather, wear, whether a stop is needed, and the seed that makes the weather the same for everybody
+  readRules(w) { const L = Array.isArray(w) ? w : [], n = (i, hi) => clamp(Math.round(num(L[i])), 0, hi); return { sky: n(0, 4), wear: n(1, 2), must: n(2, 1), seed: n(3, 2e9) || 1 }; }
+  readRace(g) { if (!g || typeof g !== 'object' || !Array.isArray(g.m) || g.m.length > 8 || !g.m.length || !num(g.t) || typeof g.id !== 'number') return null; return { id: g.id, t: g.t, laps: clamp(Math.round(num(g.laps, 3)), 1, 20), ai: clamp(Math.round(num(g.ai, -1)), -1, 3), tr: num(g.tr), ty: clamp(Math.round(num(g.ty)), 0, 2), w: this.readRules(g.w), m: g.m.map(q => [typeof q?.[0] === 'string' ? q[0].slice(0, 64) : '', clamp(Math.round(num(q?.[1])), 0, 4), clamp(Math.round(num(q?.[2], 1)), 1, 99), num(q?.[3]) ? 1 : 0]) }; }
 
   // ---- racing
   // host: decide the grid and the moment the lights go out
   start(nums, paint) {
     const ty = clamp(this.opt.ty | 0, 0, 2), two = ty === 1, L = this.members.filter(m => m.state !== 'r' && !m.quiet).slice(0, 8); if (!this.isHost || !L.length || L.some(m => m.place !== this.opt.tr)) return; const used = new Set(), m = L.map(q => { let n = nums[q.team]; let k = 0; while (used.has(n)) n = nums[5 + k++]; used.add(n); return [q.id, two ? paint[q.side] : q.team, n, two ? q.side : 0]; });
     if (this.opt.ai >= 0) for (let i = 0; m.length < 8; i++) { let k = 0, n = nums[5]; while (used.has(n)) n = nums[5 + ++k]; used.add(n); const sd = two && m.filter(q => q[3]).length < m.length / 2 ? 1 : 0; m.push(['', two ? paint[sd] : (L.length + i) % 5, n, sd]); }
-    for (let i = m.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [m[i], m[k]] = [m[k], m[i]]; } const g = { id: Math.floor(Math.random() * 1e9), t: Math.round(this.clock() + 11500), laps: this.opt.laps, ai: this.opt.ai, tr: this.opt.tr, ty, m }; this.lastRace = g.id; this.put({ g, e: this.echo }); this.join(g);
+    for (let i = m.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [m[i], m[k]] = [m[k], m[i]]; } const g = { id: Math.floor(Math.random() * 1e9), t: Math.round(this.clock() + 11500), laps: this.opt.laps, ai: this.opt.ai, tr: this.opt.tr, ty, m, w: [this.opt.sky ?? 0, this.opt.wear ?? 0, this.opt.must ?? 0, 1 + Math.floor(Math.random() * 1e9)] }; this.lastRace = g.id; this.put({ g, e: this.echo }); this.join({ ...g, w: this.readRules(g.w) });
   }
   join(g) { this.race = { ...g, off: this.isHost ? 0 : this.off, cars: null, sent: 0, epoch: this.isHost ? 1 : 0, boss: this.isHost }; this.put({ s: 'r', x: g.id, k: this.isHost ? 1 : null, c: null, f: null, b: null, a: null, u: null }); this.onRace(this.race); }
   now() { return (this.clock() + this.race.off - this.race.t) / 1000; } // race clock: 0 when the lights go out
@@ -89,7 +91,7 @@ export class Net {
     });
     if (!R.running) { const d = this.lead()?.m.d, a = d?.a, at = d && num(a?.[0]?.[0]) + '|' + num(d.c?.[0]); if (d && at !== R.lastA) { R.lastA = at; R.heardAI = this.clock(); } if (R.ty === 2 && Array.isArray(d?.u)) this.onCuts(d.u.slice(0, 8).filter(i => Number.isInteger(i) && i >= 0 && i < R.cars.length)); if (Array.isArray(a)) { let k = 0; for (const c of R.cars) if (c.remote && !c.peer) { const q = a[k++]; if (!Array.isArray(q)) continue; c.remote.push(q); if (num(q[11]) && !c.finished) { c.finished = true; c.finishTime = num(q[11]) / 1000; } if (num(q[12])) c.lap.best = num(q[12]) / 1000; } } }
   }
-  pack(c, t) { const sl = Math.max(c.w[0].slip, c.w[1].slip, c.w[2].slip, c.w[3].slip) > 1.35; return [Math.round(t * 1000), Math.round(c.x * 50), Math.round(c.z * 50), Math.round(ang(c.yaw) * 1000), Math.round(c.vx * 50), Math.round(c.vy * 50), Math.round(c.r * 500), Math.round(c.steer * 500), (c.throttle > .4 ? 1 : 0) | (c.brake > .3 ? 2 : 0) | (sl ? 4 : 0) | (c.reverse ? 8 : 0), c.gear, Math.round(c.progress * 10)]; }
+  pack(c, t) { const sl = Math.max(c.w[0].slip, c.w[1].slip, c.w[2].slip, c.w[3].slip) > 1.35; return [Math.round(t * 1000), Math.round(c.x * 50), Math.round(c.z * 50), Math.round(ang(c.yaw) * 1000), Math.round(c.vx * 50), Math.round(c.vy * 50), Math.round(c.r * 500), Math.round(c.steer * 500), (c.throttle > .4 ? 1 : 0) | (c.brake > .3 ? 2 : 0) | (sl ? 4 : 0) | (c.reverse ? 8 : 0) | clamp(c.tyre | 0, 0, 7) << 4 | (c.pit ? 128 : 0), c.gear, Math.round(c.progress * 10)]; }
   send(me) { // about 16 times a second
     const R = this.race, t = this.clock(); if (!R || t - R.sent < RATE) return; R.sent = t; const n = this.now(), p = { c: this.pack(me, n) }; if (R.running && R.m.some(q => !q[0])) p.a = R.cars.filter(c => !c.peer && c !== me).map(c => [...this.pack(c, n), c.finished ? Math.round(c.finishTime * 1000) : 0, c.lap.best ? Math.round(c.lap.best * 1000) : 0]); if (R.running && R.ty === 2 && R.cuts && R.cuts.length !== R.cutN) { R.cutN = R.cuts.length; p.u = [...R.cuts]; } if (n > 6 && !R.clean) { R.clean = true; p.g = null; p.e = null; p.o = null; } this.put(p);
   }
@@ -110,7 +112,7 @@ export class Remote {
   at(t) { const q = this.q, u = clamp(t - q.t, -.1, .55), stop = this.ax < 0 ? Math.min(u, Math.max(0, -q.vx / this.ax)) : u, d = q.vx * u + .5 * this.ax * stop * stop, m = q.yaw + q.r * u * .5; return { x: q.x + Math.sin(m) * d + Math.cos(m) * q.vy * u, z: q.z + Math.cos(m) * d - Math.sin(m) * q.vy * u, yaw: q.yaw + q.r * u, vx: Math.max(q.vx < 0 ? q.vx : 0, q.vx + this.ax * stop), d }; }
   // place the car where it was one frame ago; the simulation then moves it along with everyone else
   place(c, dt) {
-    const q = this.q; if (!q) return; const now = this.now(), k = Math.exp(-dt * 6.5); this.age = now - q.t; this.ex *= k; this.ez *= k; this.ey *= k; const p = this.at(now - dt); c.x = p.x + this.ex; c.z = p.z + this.ez; c.yaw = p.yaw + this.ey; c.vx = p.vx; c.vy = q.vy; c.r = q.r; c.steer = q.st; c.gear = q.gear; c.throttle = q.bits & 1; c.brake = q.bits & 2 ? 1 : 0; c.sliding = !!(q.bits & 4); c.reverse = !!(q.bits & 8); c.ax = this.ax; c.ay = q.vx * q.r; c.progress = q.prog + p.d; c.hold = false; if (this.age > .55) c.vx = c.vy = c.r = c.ax = c.ay = 0;
-    if (!c.cut) c.ghostT = this.gone || this.age > .6 ? .5 : 0;
+    const q = this.q; if (!q) return; const now = this.now(), k = Math.exp(-dt * 6.5); this.age = now - q.t; this.ex *= k; this.ez *= k; this.ey *= k; const p = this.at(now - dt); c.x = p.x + this.ex; c.z = p.z + this.ez; c.yaw = p.yaw + this.ey; c.vx = p.vx; c.vy = q.vy; c.r = q.r; c.steer = q.st; c.gear = q.gear; c.throttle = q.bits & 1; c.brake = q.bits & 2 ? 1 : 0; c.sliding = !!(q.bits & 4); c.reverse = !!(q.bits & 8); c.tyre = Math.min(4, (q.bits >> 4) & 7); c.ax = this.ax; c.ay = q.vx * q.r; c.progress = q.prog + p.d; c.hold = false; if (this.age > .55) c.vx = c.vy = c.r = c.ax = c.ay = 0;
+    if (!c.cut) c.ghostT = this.gone || this.age > .6 || q.bits & 128 ? .5 : 0;
   }
 }

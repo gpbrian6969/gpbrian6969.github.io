@@ -43,24 +43,28 @@ const grip = opt.grip ?? 1, brake = opt.brake ?? .90, power = P.power * .955 * (
 
 // How a driver of a given skill (0 to 1) goes round: full speed on the straights, less grip and softer braking in the corners.
 const caches = new WeakMap();
-export function skillProfile(track, off, P, skill) {
-  let cache = caches.get(track); if (!cache) caches.set(track, cache = new Map()); const q = Math.round(clamp(skill, 0, 1) * 25) / 25; if (!cache.has(q)) cache.set(q, speedProfile(track, off, P, { grip: .52 + .48 * q, brake: .56 + .34 * q, power: .95 + .05 * q })); return cache.get(q);
+export function skillProfile(track, off, P, skill, low) {
+  let cache = caches.get(track); if (!cache) caches.set(track, cache = new Map()); const q = Math.round(clamp(skill, 0, 1) * 25) / 25, opt = { grip: .52 + .48 * q, brake: .56 + .34 * q, power: .95 + .05 * q }; if (!cache.has(q)) cache.set(q, speedProfile(track, off, P, opt));
+  const p = cache.get(q); if (low && !p.low) p.low = speedProfile(track, off, P, { ...opt, grip: opt.grip * .7 }).v; return p; // low: the same driver with three tenths less grip, for worn tyres and rain
 }
+// speed at one metre of the lap for a car whose tyres hold g of what new ones do
+export const speedAt = (p, i, g) => (g < .999 && p.low ? Math.max(8, p.v[i] + (p.low[i] - p.v[i]) * (1 - g) / .3) : p.v[i]);
 
 export class Driver {
   constructor(car, track, profile, opt = {}) {
     this.car = car; this.track = track; this.profile = profile;
     this.pace = opt.pace ?? 1; this.offset = 0; this.offsetT = 0; this.launch = 0;
+    this.way = null; // set on the way into the pits: where to drive and how fast
     this.err = 0; this.wander = Math.random() * 10; this.stuck = 0; this.active = true;
     this.p = {}; this.q = {};
   }
   update(dt) {
-    const c = this.car, T = this.track, pr = this.profile, I = c.input, s = c.loc.s, v = c.speed;
+    const c = this.car, T = this.track, pr = this.profile, I = c.input, s = c.loc.s, v = c.speed, g = c.tg, way = this.way;
     // ease towards the wanted deviation from the ideal line
     const rate = dt * (1.0 + Math.min(v, 45) * .06), dv = clamp(this.offsetT - this.offset, -rate, rate);
     this.offset += dv;
     const lineAt = d => {
-      const i = Math.floor(T.wrapS(s + d)) % T.N;
+      const i = Math.floor(T.wrapS(s + d)) % T.N; if (way) return way.n(i, d);
       return clamp(T.rl[i] + this.offset, -(T.wr[i] - 1.15), T.wl[i] - 1.15);
     };
     // preview steering: aim at the line ahead, add curvature feed-forward
@@ -75,13 +79,14 @@ export class Driver {
     // speed: compare with the profile a little ahead
     let vt = 1e9;
     const horizon = 2 + v * .10;
-    for (let d = 0; d <= horizon; d += 2) { const i = Math.floor(T.wrapS(s + d)) % T.N; vt = Math.min(vt, pr.v[i]); }
+    for (let d = 0; d <= horizon; d += 2) { const i = Math.floor(T.wrapS(s + d)) % T.N; vt = Math.min(vt, speedAt(pr, i, g)); }
     vt *= this.pace;
-    const kk = Math.abs(pr.k[Math.floor(T.wrapS(s + 8)) % T.N]); vt *= 1 - Math.min(.11, Math.abs(this.offset) * .02 * Math.min(1, kk * 90)); // tighter arc away from the ideal line
+    const i8 = Math.floor(T.wrapS(s + 8)) % T.N, kk = Math.abs(pr.k[i8]), aside = way ? way.n(i8, 8) - T.rl[i8] : this.offset; vt *= 1 - Math.min(way ? .24 : .11, Math.abs(aside) * (way ? .045 : .02) * Math.min(1, kk * 90)); // tighter arc away from the ideal line
     const lat = Math.abs(c.loc.n - lineAt(0)); if (lat > 1.5) vt *= 1 - Math.min(.14, (lat - 1.5) * .025);
+    if (way) vt = Math.min(vt, way.v);
     if (this.limitV != null) vt = Math.min(vt, this.limitV);
     const e = vt - v;
-    if (e > -.25) { I.throttle = clamp(.42 + e * .85, 0, 1); I.brake = 0; if (pr.v[Math.floor(T.wrapS(s + 6)) % T.N] * this.pace > vt + .05 && e > -.1) I.throttle = Math.max(I.throttle, .9); }
+    if (e > -.25) { I.throttle = clamp(.42 + e * .85, 0, 1); I.brake = 0; if (!way && speedAt(pr, Math.floor(T.wrapS(s + 6)) % T.N, g) * this.pace > vt + .05 && e > -.1) I.throttle = Math.max(I.throttle, .9); }
     else { I.throttle = 0; I.brake = clamp((-e - .25) * .55, 0, 1); }
     const sat = Math.max(c.w[2].slip, c.w[3].slip);
     if (sat > 1.15 && v > 8) I.throttle *= clamp(1.9 - sat * .8, .15, 1);

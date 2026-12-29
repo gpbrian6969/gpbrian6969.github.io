@@ -9,6 +9,7 @@ export const DRAGF  = [0.000, 0.000, 0.004, 0.055, 0.42]; // rolling resistance 
 // the same for a player who drives with the easy controls: running wide costs time, not the race
 export const GRIP_E = [1.00, 1.00, 1.00, 0.78, 0.78];
 export const DRAG_E = [0.000, 0.000, 0.004, 0.040, 0.14];
+export const WETS   = [1.00, 0.88, 0.97, 0.80, 0.88]; // what a soaked surface keeps of its grip, on top of what the tyre itself loses
 export const ROUGH  = [0.0000, 0.000, 0.0006, 0.010, 0.013]; // random bump amplitude in metres
 
 export class Ground {

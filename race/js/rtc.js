@@ -2,7 +2,7 @@
 // encrypted, and from then on everything travels directly from phone to phone (WebRTC, by way of Trystero).
 // The interface is the one the game knows from its other home: everyone in a room keeps a small object that all the others see.
 import { joinRoom, getRelaySockets } from '../lib/peers.min.js';
-const APP = 'gpbrian6969.github.io/race', FAST = new Set(['c', 'a']); // where the cars are: only the newest report counts, a lost one is not sent again
+const APP = 'gpbrian6969.github.io/race/3', FAST = new Set(['c', 'a']); // where the cars are: only the newest report counts, a lost one is not sent again
 // Public relays in several parts of the world; one that answers is enough. Tried out from the site on 2026-12-26.
 const URLS = ['yabu.me', 'relay.notoshi.win', 'nostr-01.yakihonne.com', 'relay.primal.net', 'relay.snort.social', 'relay.ditto.pub', 'nostr.data.haus', 'bucket.coracle.social'].map(h => 'wss://' + h);
 const KEYS = new Set(['rm', 'j', 'n', 't', 'y', 'w', 's', 'p', 'e', 'o', 'g', 'x', 'k', 'c', 'a', 'f', 'b', 'u']), sleep = ms => new Promise(r => setTimeout(r, ms));

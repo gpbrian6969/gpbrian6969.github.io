@@ -36,8 +36,12 @@ vec3 livery(vec3 p,vec3 n,out float metal,out float rough){ // p: x left, y up, 
   } else if(st<1.5){ // one deep colour, a spear from the nose over the airbox, a swept flank
     float w=.034+.060*smoothstep(3.0,.4,p.z)+.05*smoothstep(-.2,-1.9,p.z); float s=w-ax; c=mix(A,B,aa(s)*step(.30,p.y)); c=mix(c,C,aa(s+.016)*(1.-aa(s+.005))*step(.30,p.y));
     float f=p.y-(.365+.13*smoothstep(.75,-1.3,p.z)-.05*smoothstep(.2,1.9,p.z)); if(p.z<1.9) c=mix(c,B,aa(.030-abs(f))*step(.13,ax)); if(p.z<1.9) c=mix(c,C,aa(.006-abs(f+.046))*step(.13,ax)); if(p.z>2.80&&ax<.2) c=mix(c,B,aa(p.z-2.86));
-  } else { // light above, dark below, cut by a rising edge
-    float s=p.y-(.452+.045*p.z-.12*smoothstep(-.3,-1.7,p.z)+.06*smoothstep(1.6,3.,p.z)); c=mix(B,A,aa(s)); c=mix(c,C,aa(.011-abs(s+.002))); float g=fract((p.z+p.y*.6)*9.); float q=smoothstep(.10,-.16,s); c=mix(c,C,aa(.10-g)*step(s,-.02)*step(-.30,s)*step(p.z,.55)*step(-1.2,p.z)*q*.9); if(p.z<-.5&&p.y>.9&&ax<.03) c=C; }
+  } else if(st<2.5){ // light above, dark below, cut by a rising edge
+    float s=p.y-(.452+.045*p.z-.12*smoothstep(-.3,-1.7,p.z)+.06*smoothstep(1.6,3.,p.z)); c=mix(B,A,aa(s)); c=mix(c,C,aa(.011-abs(s+.002))); float g=fract((p.z+p.y*.6)*9.); float q=smoothstep(.10,-.16,s); c=mix(c,C,aa(.10-g)*step(s,-.02)*step(-.30,s)*step(p.z,.55)*step(-1.2,p.z)*q*.9); if(p.z<-.5&&p.y>.9&&ax<.03) c=C;
+  } else if(st<3.5){ // two broad stripes along the car, a thin one on each side
+    c=mix(A,B,aa(.052-abs(ax-.082))*step(.30,p.y)); c=mix(c,C,aa(.007-abs(ax-.158))*step(.30,p.y)); float f=p.y-(.335+.05*smoothstep(1.6,-1.2,p.z)); if(p.z<1.9) c=mix(c,B,aa(-f)*step(.16,ax)); if(p.z<1.9) c=mix(c,C,aa(.007-abs(f))*step(.16,ax)); if(p.z>2.80) c=mix(c,C,aa(p.z-2.90));
+  } else { // squares that grow denser towards the tail
+    vec2 g=vec2(p.z,p.y+ax*.55)*8.5,ce=floor(g); float r=fract(sin(dot(ce,vec2(12.9898,78.233)))*43758.5453),q=smoothstep(1.7,-1.5,p.z),far=smoothstep(.25,.9,fwidth(g.x)+fwidth(g.y)); vec3 h=r<q*1.12-.06?(fract(r*7.3)>.86?C:B):A; c=mix(h,mix(A,B,q),far); }
   if(rwing){ cb=0.; bool flap=p.y>.852&&!rplate; c=flap?(st<.5?C:B):B; if(!flap&&!rplate) cb=1.; if(rplate){ c=st<.5?B:A; float e=p.y-(.80+(p.z+2.1)*.30); c=mix(c,st<.5?A:B,aa(e)); c=mix(c,C,aa(.006-abs(e+.012))); } }
   if(fwing){ cb=0.; float q=(ax-.55)*2.4; c=st<.5?A:st<1.5?A:B; c=mix(c,st<.5?B:st<1.5?B:A,aa(ax-.74-(p.z-2.6)*.5)); c=mix(c,C,aa(.007-abs(ax-.728-(p.z-2.6)*.5))); if(p.y<.118&&!fplate) cb=1.; if(fplate){ c=st<1.5?B:A; c=mix(c,C,aa(.082-p.y)); } }
   if(mirr){ cb=0.; c=st<.5?B:C; }
@@ -57,7 +61,7 @@ void main(){ int m=int(vM+.5); if((m==6||m==7)&&distance(uCam,vP)<.32) discard; 
   if(m>=100){ m-=100; }
 #endif
   bool cf=m==1;
-  if(m==0){ float me,ro; alb=livery(vO,vON,me,ro); if(me<0.) cf=true; else { metal=me; rough=ro; coat=1.; float px=length(fwidth(vO)); vec3 g=floor(vO*1400.); float fl=fract(sin(dot(g,vec3(12.9898,78.233,37.719)))*43758.5453); alb*=1.+(fl-.5)*.55*me*smoothstep(.0014,.0003,px); }
+  if(m==0){ float me,ro; alb=livery(vO,vON,me,ro); if(me<0.) cf=true; else { metal=me; rough=ro; coat=1.; if(uLiv[int(vLiv+.5)*5+4].z>.5){ coat=.05; rough=.60; } float px=length(fwidth(vO)); vec3 g=floor(vO*1400.); float fl=fract(sin(dot(g,vec3(12.9898,78.233,37.719)))*43758.5453); alb*=1.+(fl-.5)*.55*me*smoothstep(.0014,.0003,px); }
     float in_=smoothstep(.35,.65,vUv.x); if(in_>.01){ alb=mix(alb,vec3(.010),in_); metal*=1.-in_; coat*=1.-in_; rough=mix(rough,.75,in_); if(in_>.5) cf=false; }
   }
   if(cf){ // two-by-two twill: strands run both ways and catch the light in turn
@@ -69,10 +73,10 @@ void main(){ int m=int(vM+.5); if((m==6||m==7)&&distance(uCam,vP)<.32) discard; 
   else if(m==4){
 #ifdef WHEEL
     float a=vUv.x, sw=smoothstep(.349,.340,r), wv=vO.x/uKeep; vec2 tu=vec2(a*2.,clamp((r-.252)/(.334-.252),0.,1.)); vec4 t=texture(uTyre,tu); if(bl>.02){ vec4 tb=vec4(0.); for(int i=0;i<8;i++){ vec4 q=textureLod(uTyre,vec2(tu.x+(float(i)+dn)*.125,tu.y),3.); tb+=vec4(q.rgb*q.a,q.a); } tb.rgb/=max(tb.a,.01); tb.a*=.125; t=mix(t,tb,smoothstep(0.,.5,bl)); } float on=step(.252,r)*step(r,.334);
-    alb=vec3(.0125); rough=.62; coat=.06; vec3 ring=vAux.x<.5?vec3(.62,.03,.03):vAux.x<1.5?vec3(.80,.52,.02):vec3(.72); alb=mix(alb,mix(ring,vec3(.70),t.g),t.a*on*sw); rough=mix(rough,.55,t.a*on);
+    alb=vec3(.0125); rough=.62; coat=.06; vec3 ring=vAux.x<.5?vec3(.66,.025,.02):vAux.x<1.5?vec3(.80,.52,.02):vAux.x<2.5?vec3(.74):vAux.x<3.5?vec3(.02,.42,.07):vec3(.02,.14,.72); alb=mix(alb,mix(ring,vec3(.70),t.g),t.a*on*sw); rough=mix(rough,.55,t.a*on);
     // moulded ribs near the rim, then the worn tread: streaked along the direction of travel, shoulders grained
     alb*=1.-.30*step(r,.262)*step(.5,fract(r*320.)); float scr=smoothstep(.343,.3545,r); float n1=fract(sin(floor(wv*46.)*91.7)*4375.5),n2=fract(sin(floor(wv*15.+3.)*47.3)*7533.1); float gr=mix(fract(sin(dot(floor(vec2(a*260.,wv*30.)),vec2(12.99,78.23)))*43758.5),.5,clamp(bl*2.+smoothstep(.0012,.004,length(fwidth(vO))),0.,1.));
-    vec3 worn=vec3(.031,.030,.0295)*(.88+.10*n1+.20*n2+.18*gr); worn*=mix(1.,.72,smoothstep(.40,.50,abs(wv))); alb=mix(alb,worn,scr); rough=mix(rough,.70,scr); coat*=1.-scr;
+    vec3 worn=vec3(.031,.030,.0295)*(.88+.10*n1+.20*n2+.18*gr); worn*=mix(1.,.72,smoothstep(.40,.50,abs(wv))); if(vAux.x>2.5){ float tg=a*46.+abs(wv)*(vAux.x>3.5?9.:6.), cn=smoothstep(.045,.02,abs(abs(wv)-.17))+smoothstep(.03,.012,abs(wv)); float gv=max(cn,smoothstep(.34,.22,abs(fract(tg)-.5))*step(.17,abs(wv))*step(abs(wv),.47)*(vAux.x>3.5?1.:.8)); worn*=1.-.82*gv*(1.-smoothstep(.15,.6,bl)*.75); } /* channels that carry the water away */ alb=mix(alb,worn,scr); rough=mix(rough,.70,scr); coat*=1.-scr;
 #endif
   }
   else if(m==5){ alb=vec3(.022,.023,.025); rough=.38; metal=.35; coat=.45;
@@ -123,7 +127,7 @@ export class CarKit {
     this.liv = { value: Array.from({ length: 40 }, () => new THREE.Vector3(.5, .5, .5)) };
     this.ground = { value: 0 }; this.screen = { value: null }; this.tyre = { value: null }; this.rear = { value: null }; this.rearOn = { value: 0 };
   }
-  setLivery(i, l) { const c = h => { const q = new THREE.Color(h); return new THREE.Vector3(q.r, q.g, q.b); }; [c(l.a), c(l.b), c(l.c), c(l.d ?? l.b), new THREE.Vector3(l.style, l.metal ?? .15, 0)].forEach((v, k) => this.liv.value[i * 5 + k].copy(v)); }
+  setLivery(i, l) { const c = h => { const q = new THREE.Color(h); return new THREE.Vector3(q.r, q.g, q.b); }; [c(l.a), c(l.b), c(l.c), c(l.d ?? l.b), new THREE.Vector3(l.style, l.metal ?? .15, l.matte ?? 0)].forEach((v, k) => this.liv.value[i * 5 + k].copy(v)); }
   decalGeometry(d) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(d.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(d.n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(d.u), 2)); g.setAttribute('aC', new THREE.BufferAttribute(new Float32Array(d.c), 3)); g.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(d.k), 1)); g.setIndex(d.i); return g; }
   decalMaterial(tex) { const a = FS.indexOf('vec3 livery('), b = FS.indexOf('return c; }', a) + 11; return mat(DVS, DFS.replace('//LIVERY', FS.slice(a, b)), { uLiv: this.liv, uGround: this.ground, uDecal: { value: tex } }, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor /* still a part of the car, which the motion blur leaves alone */ }); }
   material(wheel, inst, width = .28) { const d = { ...(wheel ? { WHEEL: 1 } : {}), ...(inst ? { INST: 1 } : {}) }; return mat(VS, 'uniform float uAlpha;' + FS, { uLiv: this.liv, uGround: this.ground, uScreen: this.screen, uTyre: this.tyre, uRear: this.rear, uRearOn: this.rearOn, uKeep: { value: width }, uAlpha: { value: 0 } }, { defines: d }); }

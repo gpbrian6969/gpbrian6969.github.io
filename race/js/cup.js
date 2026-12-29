@@ -1,10 +1,10 @@
 // The championship: a season over several circuits, points for every race, kept until it is over.
 import { CIRCUITS } from './circuits.js';
-export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4], SEASONS = { 4: [4, 0, 1, 7], 8: [4, 6, 3, 0, 2, 5, 1, 7] };
+export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4], SEASONS = { 4: [4, 0, 1, 7], 8: [4, 6, 3, 0, 2, 5, 1, 7], 12: [4, 6, 8, 11, 3, 0, 2, 5, 1, 7, 9, 10] };
 const ints = (L, n, lo, hi) => Array.isArray(L) && L.length === n && L.every(v => Number.isInteger(v) && v >= lo && v <= hi);
 export class Cup {
   // drivers: 0 is the player, the others are the computer's in their usual order
-  constructor(store) { this.store = store; const q = store.get('cup', null); this.q = q && SEASONS[q.n] && Number.isInteger(q.r) && q.r > 0 && q.r <= q.n && ints(q.pts, 8, 0, 200) && ints(q.last, 8, 0, 8) && ints(q.wins, 8, 0, 8) ? q : null; }
+  constructor(store) { this.store = store; const q = store.get('cup', null); this.q = q && SEASONS[q.n] && Number.isInteger(q.r) && q.r > 0 && q.r <= q.n && ints(q.pts, 8, 0, 25 * q.n) && ints(q.last, 8, 0, 8) && ints(q.wins, 8, 0, q.n) ? q : null; }
   get on() { return !!this.q; } // a season has been started
   get over() { return !!this.q && this.q.r >= this.q.n; }
   round() { return this.on ? this.q.r : 0; }

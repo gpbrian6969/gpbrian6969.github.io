@@ -38,8 +38,8 @@ export class CarField {
       const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), blur = Math.min(1, Math.max(0, (Math.abs(c.w[2].omega) - 24) / 26));
       for (let w = 0; w < 4; w++) {
         const q = c.w[w], fr = w < 2, right = w % 2; this.e.set(q.spin % 6.2831853, c.yaw + (fr ? c.steer : 0), (fr ? .040 : .022) * (right ? 1 : -1) * -1); this.q.setFromEuler(this.e);
-        this.m.compose(this.t.set(c.x + q.X * sy + q.Y * cy, Math.max(q.ground, q.h - .02) + .358, c.z + q.X * cy - q.Y * sy), this.q, this.one); if (right) this.m.multiply(this.flip);
-        if (seen) { const mesh = fr ? S.wf : S.wr, idx = k * 2 + right; this.tag(mesh, idx, i); mesh.setMatrixAt(idx, this.m); mesh.geometry.attributes.iAux.setXYZW(idx, main ? 1 : i % 3, blur, Math.min(1, q.heat), 0); } if (near) (fr ? sh.wf : sh.wr).setMatrixAt(k2 * 2 + right, this.m);
+        const Y = q.Y + (q.pull ? (right ? -1 : 1) * q.pull * .92 : 0); this.m.compose(this.t.set(c.x + q.X * sy + Y * cy, Math.max(q.ground, q.h - .02) + .358 + (q.pull ? .05 * q.pull : 0), c.z + q.X * cy - Y * sy), this.q, this.one); if (right) this.m.multiply(this.flip);
+        if (seen) { const mesh = fr ? S.wf : S.wr, idx = k * 2 + right; this.tag(mesh, idx, i); mesh.setMatrixAt(idx, this.m); mesh.geometry.attributes.iAux.setXYZW(idx, c.tyre ?? 0, blur, Math.min(1, q.heat), 0); } if (near) (fr ? sh.wf : sh.wr).setMatrixAt(k2 * 2 + right, this.m);
       }
       if (seen && (c.x - ex.x) ** 2 + (c.z - ex.z) ** 2 < 52900) ao[a++].set(c.x, c.z, sy, cy); if (near) k2++; if (seen && !main) l++;
     }

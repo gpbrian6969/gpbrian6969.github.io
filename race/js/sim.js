@@ -1,6 +1,8 @@
 // Race simulation without any rendering: cars, contacts, drivers, timing. Runs in the browser and in tests.
 import { Car, SPEC } from './physics.js';
 import { Driver, skillProfile } from './driver.js';
+import { TYRES, fit, wear, grips, pick } from './tyres.js';
+import { Pits, FINE } from './pit.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1]; // team race: what each finishing place is worth
@@ -12,17 +14,19 @@ export class Sim {
   constructor(track, ground, world) {
     this.track = track; this.ground = ground; this.world = world; this.cars = []; this.time = 0; this.events = []; this.rule = '';
     this.spec = { ...SPEC, ...track.data.setup }; this.profile = skillProfile(track, track.rl, this.spec, 1); this.dStep = 20; this.nStep = Math.ceil(track.length / this.dStep);
-    this.phase = 'idle'; this.laps = 3; this.mode = 'trial'; this.lights = 0; this.tick = 0;
+    this.pits = new Pits(this); this.wet = 0; this.wearRate = 0; this.sky = null; this.must = false; this.phase = 'idle'; this.laps = 3; this.mode = 'trial'; this.lights = 0; this.tick = 0;
   }
   // entries: [{player, livery, num, name, skill, side}] in grid order. rule: '' plain, 'team' points for two sides,
   // 'elim' the last car goes every half minute, 'pass' overtake as many as possible before the clock runs out
   // 'rush' gates that pay seconds, 'chase' one car after the other has to be caught and kept behind, 'drill' one corner against the clock: out is where it starts, opt.len its length
   setup(mode, entries, laps, rule = '', out = [0, 0], opt = {}) {
     this.opt = opt; this.cuts = []; this.gates = 0; this.gate = this.hunt = null; this.mode = mode; this.laps = laps; this.rule = rule; this.cut = ELIM.first; this.left = PASS.time; this.passed = 0; this.over = false; this.time = 0; this.cars = []; this.events.length = 0; this.phase = mode === 'race' ? 'grid' : 'run'; this.lights = 0; this.finishOrder = [];
+    this.wearRate = opt.wear || 0; this.must = !!opt.must && laps > 1; this.sky = opt.sky || null; this.wet = this.sky ? this.sky.at(0) : 0; this.live = mode === 'race' && this.pits.on && !!opt.pits; const low = this.wearRate > 0 || (this.sky && this.sky.type > 1); // live: tyres count and can be changed
     entries.forEach((e, i) => {
-      const c = new Car(this.track, this.ground, this.spec); c.meta = e; c.idx = i;
+      const c = new Car(this.track, this.ground, e.spec || this.spec); c.meta = e; c.idx = i; c.box = c.pit = null; c.lead = false; c.stops = 0; c.age = 0; c.wet = this.wet;
       if (mode === 'race') { c.reset(this.track.startLine - 8 * i - 3.6, i % 2 ? -3.3 : 3.3); c.hold = true; } else { const s = this.track.wrapS(out[0] + (rule === 'pass' && i ? 20 + i * PASS.gap : 0)), k = Math.floor(s); c.reset(s, this.track.rl[k], i ? 40 : out[1]); }
-      if ((!e.player && !e.peer) || e.auto) { c.driver = new Driver(c, this.track, skillProfile(this.track, this.track.rl, this.spec, e.skill ?? 1), { pace: e.pace ?? 1 }); c.assist = { tc: 1, abs: 1, esc: 1, counter: 1, auto: true }; c.react = .16 + Math.random() * .22; }
+      if ((!e.player && !e.peer) || e.auto) { c.driver = new Driver(c, this.track, skillProfile(this.track, this.track.rl, this.spec, e.skill ?? 1, low), { pace: e.pace ?? 1 }); c.assist = { tc: 1, abs: 1, esc: 1, counter: 1, auto: true }; c.react = .16 + Math.random() * .22; }
+      if (this.live) { this.pits.plan(c); const first = c.planLap || (this.laps <= 3 ? this.laps : Math.max(1, Math.round(this.laps * (.4 + Math.random() * .3)))); let k = e.tyre ?? (c.driver ? pick(this.wearRate ? first : 1, this.laps, this.pits.coming(first), this.pits.coming(first), Math.max(.01, this.wearRate), c.nerve + .08) : 1); if (c.driver && e.tyre == null && k < 2 && Math.random() < .25) k++; fit(c, k); c.first = k; grips(c, this.wet); } else c.tyre = 0;
       c.lap = this.clean();
       c.progress = this.track.delta(c.loc.s, 0); c.lastS = c.loc.s; c.finished = false; c.ghostT = 0; c.stuckT = 0; c.wrongT = 0; c.contact = 0; c.total = 0; this.cars.push(c);
     });
@@ -32,12 +36,14 @@ export class Sim {
   emit(type, d = {}) { this.events.push({ type, ...d }); }
 
   step(dt) {
-    this.time += dt; this.tick++;
+    this.time += dt; this.tick++; if (this.sky && this.tick % 60 === 0) { this.wet = this.sky.at(this.skyTime); for (const c of this.cars) c.wet = this.wet; }
     for (const c of this.cars) {
       if (c.driver && !c.remote) { if (this.tick % 12 === (c.idx * 5) % 12) this.traffic(c); if (c.hold) { c.input.throttle = this.lights >= 3 ? .35 : 0; c.input.brake = 1; c.input.steer = 0; } else c.driver.update(dt); if (c.coolT > 0) { c.coolT -= dt; } }
       if (!c.remote && this.tick % 6 === (c.idx % 6)) this.wake(c);
+      if (this.live && !c.remote && !c.gone) { if (!c.pit && !c.hold && this.tick % 12 === (c.idx * 7) % 12) wear(c, dt * 12, c.speed * dt * 12, this); if (c.driver && !c.meta.player && this.phase === 'race' && this.tick % 340 === (c.idx * 41) % 340) this.pits.think(c); }
     }
-    for (const c of this.cars) if (!c.gone) c.remote ? c.follow(dt) : c.step(dt);
+    if (this.live) this.pits.drive(dt);
+    for (const c of this.cars) if (!c.gone && !c.pit) c.remote ? c.follow(dt) : c.step(dt);
     this.contacts(dt);
     for (const c of this.cars) if (!c.gone) this.timing(c, dt);
     if (this.rule === 'elim') this.eliminate(dt); else if (this.rule === 'pass') this.overtaking(dt); else if (this.rule === 'rush') this.rushing(dt); else if (this.rule === 'chase') this.hunting(dt); else if (this.rule === 'drill') this.drilling();
@@ -93,17 +99,18 @@ export class Sim {
   // slipstream and turbulent air from cars ahead
   wake(c) {
     let tow = 0, dirty = 0; const v = c.speed; if (v > 25) for (const o of this.cars) {
-      if (o === c || o.speed < 20 || o.gone) continue; const d = this.track.delta(o.loc.s, c.loc.s); if (d < 3 || d > 60) continue; const l = Math.abs(o.loc.n - c.loc.n), w = 1.5 + d * .045; if (l > w * 1.6) continue; const k = Math.max(0, 1 - l / (w * 1.6)) * (1 - d / 62); tow = Math.max(tow, k * .30); dirty = Math.max(dirty, k * .11 * Math.max(0, 1 - d / 34));
+      if (o === c || o.speed < 20 || o.gone || o.pit) continue; const d = this.track.delta(o.loc.s, c.loc.s); if (d < 3 || d > 60) continue; const l = Math.abs(o.loc.n - c.loc.n), w = 1.5 + d * .045; if (l > w * 1.6) continue; const k = Math.max(0, 1 - l / (w * 1.6)) * (1 - d / 62); tow = Math.max(tow, k * .30); dirty = Math.max(dirty, k * .11 * Math.max(0, 1 - d / 34));
     } c.tow += (tow - c.tow) * .12; c.dirty += (dirty - c.dirty) * .12;
   }
 
   // where a computer driver wants to be on the road, and how fast it may close on others
   traffic(c) {
     const T = this.track, D = c.driver, s = c.loc.s, n = c.loc.n, v = c.speed, i = Math.floor(s) % T.N, rl = T.rl[i], lo = -(T.wr[i] - 1.12), hi = T.wl[i] - 1.12; let tn = this.rule === 'pass' && c !== this.player ? (c.idx % 2 ? T.wl[i] : -T.wr[i]) * .52 : rl, lim = null, busy = false; // slow traffic keeps to one side of the road
+    if (c.pit) return; if (c.lead) { D.offset = D.offsetT = 0; }
     if (c.retired) { tn = rl > 0 ? lo : hi; D.offsetT = tn - rl; D.limitV = null; return; }
     if (this.mode === 'race' && c.progress < 420 && v < 78) { const k = clamp((c.progress - 60) / 260, 0, 1); tn = n + (tn - n) * k * k; } // hold your lane off the grid
     // look for a way past the car ahead
-    let ahead = null, ad = 1e9; for (const o of this.cars) { if (o === c || o.ghostT > 0) continue; const d = T.delta(o.loc.s, s); if (d > 6.2 && d < ad && d < 14 + v * .9) { ad = d; ahead = o; } }
+    let ahead = null, ad = 1e9; for (const o of this.cars) { if (o === c || o.ghostT > 0 || o.pit) continue; const d = T.delta(o.loc.s, s); if (d > 6.2 && d < ad && d < 14 + v * .9) { ad = d; ahead = o; } }
     if (ahead) {
       const o = ahead, close = v - o.speed, j = (i + Math.round(ad)) % T.N, pot = D.profile.v[(i + 30) % T.N] * D.pace; const mate = this.rule === 'team' && o.meta.side === c.meta.side, catching = mate ? pot > o.speed + 5 : pot > o.speed + .5 || close > .6; // team-mates do not fight each other
       if (catching && (ad / Math.max(close, .5) < 3.2 || ad < 15)) {
@@ -118,12 +125,12 @@ export class Sim {
     if (this.rule === 'team' && !busy) for (const o of this.cars) { if (o === c || o.meta.side !== c.meta.side || !o.meta.player && !o.peer) continue; const d = T.delta(s, o.loc.s); if (d > 5 && d < 11 + v * .28 && o.speed > v - 3) { const sd = T.wl[i] - rl > rl + T.wr[i] ? 1 : -1; tn = rl + sd * 3.1; lim = Math.min(lim ?? 999, Math.max(20, D.profile.v[(i + 20) % T.N] * .93)); break; } }
     // cars alongside own their piece of road; the zone grows with closing speed so that nobody turns in on a car that is about to be there
     for (const o of this.cars) {
-      if (o === c || o.ghostT > 0) continue; const d = T.delta(o.loc.s, s), close = v - o.speed; if (d > 7.2 + Math.max(0, close) * 1.1 || d < -7.2 - Math.max(0, -close) * .9) continue;
+      if (o === c || o.ghostT > 0 || o.pit) continue; const d = T.delta(o.loc.s, s), close = v - o.speed; if (d > 7.2 + Math.max(0, close) * 1.1 || d < -7.2 - Math.max(0, -close) * .9) continue;
       const dn = o.loc.n - n; if (Math.abs(dn) < 1.55 && Math.abs(d) > 5.8) continue; const gap = 2.7, back = d > .5 || (d > -.5 && c.idx > o.idx);
       if (dn < 0) { if (tn < o.loc.n + gap) tn = o.loc.n + gap; if (tn > hi) { tn = hi; if (back && dn > -2.5) lim = Math.min(lim ?? 999, o.speed - 1.8); } } else { if (tn > o.loc.n - gap) tn = o.loc.n - gap; if (tn < lo) { tn = lo; if (back && dn < 2.5) lim = Math.min(lim ?? 999, o.speed - 1.8); } }
       if (back && Math.abs(dn) < 2.15) lim = Math.min(lim ?? 999, o.speed - .8); D.alongside = true;
     }
-    tn = clamp(tn, lo, hi); D.offsetT = tn - rl; D.limitV = lim; D.busy = busy;
+    tn = clamp(tn, lo, hi); D.offsetT = c.lead ? 0 : tn - rl; D.limitV = lim; D.busy = busy;
   }
 
   impulse(c, px, pz, jx, jz) { const m = c.P.mass, rx = px - c.x, rz = pz - c.z, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw); c.vx += (jx * sy + jz * cy) / m; c.vy += (jx * cy - jz * sy) / m; c.r += (rz * jx - rx * jz) / c.P.Iz * .62; }
@@ -133,7 +140,7 @@ export class Sim {
   contacts() {
     const W = this.world, C = this.cars;
     if (W) for (const c of C) {
-      if (c.remote) continue;
+      if (c.remote || c.pit) continue;
       const B = c.loc.n > 0 ? W.barrier(0, c.loc.i) + this.track.wl[c.loc.i] : W.barrier(1, c.loc.i) + this.track.wr[c.loc.i]; if (Math.abs(c.loc.n) < B - 5.5) continue;
       const L = W.near(c.x, c.z, 3.6, c.loc.s); if (!L.length) continue; const q = this.corners(c);
       for (const i of L) {
@@ -146,7 +153,7 @@ export class Sim {
         }
       }
     }
-    for (let a = 0; a < C.length; a++) for (let b = a + 1; b < C.length; b++) { const p = C[a], q = C[b]; if (p.ghostT > 0 || q.ghostT > 0 || (p.remote && q.remote)) continue; if ((p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 36 && Math.abs(p.hz - q.hz) < 3) this.pair(p, q); }
+    for (let a = 0; a < C.length; a++) for (let b = a + 1; b < C.length; b++) { const p = C[a], q = C[b]; if (p.ghostT > 0 || q.ghostT > 0 || p.pit || q.pit || (p.remote && q.remote)) continue; if ((p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 36 && Math.abs(p.hz - q.hz) < 3) this.pair(p, q); }
   }
   // oriented boxes, separating axes
   pair(a, b) {
@@ -184,11 +191,12 @@ export class Sim {
   retry() { const c = this.player, s = this.track.wrapS(this.out[0]); c.reset(s, this.track.at(this.track.rl, s), this.out[1]); c.tow = c.dirty = 0; c.progress = this.from = this.track.delta(c.loc.s, 0); c.lastS = c.loc.s; c.lapN = undefined; c.ghostT = c.stuckT = c.strayT = c.wrongT = c.offT = 0; c.finished = false; c.lap = this.clean(); c.lap.open = true; c.lap.n = 1; this.over = false; if (c.driver) c.driver.offset = c.driver.offsetT = 0; }
   practise(c, dt) { const L = c.lap; if (!this.over) L.time += dt; if (c.wheelsOff === 4 && c.speed > 12) { c.offT = (c.offT || 0) + dt; if (c.offT > .25 && L.valid && !this.over) { L.valid = false; this.emit('limits', { car: c }); } } else c.offT = 0; const fw = Math.sin(c.yaw) * c.loc.tx + Math.cos(c.yaw) * c.loc.tz; c.wrongT = fw < -.3 && c.speed > 3 ? c.wrongT + dt : 0; }
   // a computer car that another phone was running until now
-  adopt(c) { const q = c.remote?.q; if (q) { c.vx = q.vx; c.vy = 0; c.r = 0; c.gear = q.gear; for (const w of c.w) w.omega = c.vx / c.P.R; } c.remote = null; c.hold = false; const n = Math.floor(c.progress / this.track.length); c.lapN = n; c.lap.n = n + 1; c.lap.open = true; c.lap.base = n * this.track.length; c.lap.sec = 0; c.lastS = c.loc.s; c.ghostT = 0; if (c.driver) c.driver.offset = c.loc.n - this.track.at(this.track.rl, c.loc.s); }
+  adopt(c) { if (this.live) { const k = c.tyre; fit(c, k, .9); for (const w of c.w) w.wear = .35; grips(c, this.wet); this.pits.plan(c); c.stops = c.stops || 0; c.box = c.pit = null; } const q = c.remote?.q; if (q) { c.vx = q.vx; c.vy = 0; c.r = 0; c.gear = q.gear; for (const w of c.w) w.omega = c.vx / c.P.R; } c.remote = null; c.hold = false; const n = Math.floor(c.progress / this.track.length); c.lapN = n; c.lap.n = n + 1; c.lap.open = true; c.lap.base = n * this.track.length; c.lap.sec = 0; c.lastS = c.loc.s; c.ghostT = 0; if (c.driver) c.driver.offset = c.loc.n - this.track.at(this.track.rl, c.loc.s); }
   // race laps are open from lights out
   openRace() { for (const c of this.cars) { c.lap.open = true; c.lap.n = 1; c.lap.time = 0; c.lap.base = 0; c.lapN = 0; c.lap.sec = 0; } }
-  finish(c, over) { c.finished = true; c.finishTime = (this.netClock ? this.netClock() : this.raceTime) - over; this.finishOrder.push(c); this.emit('finish', { car: c }); if (c.driver) c.driver.pace *= .72; if (c.meta.player) this.phase = 'finish'; }
-  rescue(c, s = c.loc.s) { let n = clamp(c.loc.n, -3, 3); for (const o of this.cars) if (o !== c && Math.abs(this.track.delta(o.loc.s, s)) < 7 && Math.abs(o.loc.n - n) < 2.6) n = o.loc.n > 0 ? -3 : 3; const keep = c.progress, lap = c.lap; c.reset(s, n, 9); c.progress = keep + this.track.delta(c.loc.s, this.track.wrapS(keep)); c.lastS = c.loc.s; c.lap = lap; c.ghostT = 2.4; c.stuckT = 0; c.strayT = 0; if (c.driver) { c.driver.offset = n - this.track.at(this.track.rl, s); } this.emit('rescue', { car: c }); }
+  finish(c, over) { c.finished = true; c.finishTime = (this.netClock ? this.netClock() : this.raceTime) - over; if (this.live && this.must && !c.stops && !c.remote) { c.finishTime += FINE; c.fine = FINE; this.emit('fine', { car: c }); } this.finishOrder.push(c); this.emit('finish', { car: c }); if (c.driver) c.driver.pace *= .72; if (c.meta.player) this.phase = 'finish'; }
+  rescue(c, s = c.loc.s) { if (c.pit) return; if (c.lead) this.pits.leave(c); let n = clamp(c.loc.n, -3, 3); for (const o of this.cars) if (o !== c && Math.abs(this.track.delta(o.loc.s, s)) < 7 && Math.abs(o.loc.n - n) < 2.6) n = o.loc.n > 0 ? -3 : 3; const keep = c.progress, lap = c.lap; c.reset(s, n, 9); c.progress = keep + this.track.delta(c.loc.s, this.track.wrapS(keep)); c.lastS = c.loc.s; c.lap = lap; c.ghostT = 2.4; c.stuckT = 0; c.strayT = 0; if (c.driver) { c.driver.offset = n - this.track.at(this.track.rl, s); } this.emit('rescue', { car: c }); }
+  get skyTime() { return this.netClock ? this.netClock() : this.phase === 'grid' ? 0 : this.raceTime; }
   get raceTime() { return this.cars[0] ? Math.max(...this.cars.map(c => c.total)) : 0; }
   rank() { const o = this.order = this.cars.slice().sort((a, b) => (a.cut || 0) - (b.cut || 0) || (b.finished ? 1 : 0) - (a.finished ? 1 : 0) || (a.finished ? a.finishTime - b.finishTime : (a.out ? 1 : 0) - (b.out ? 1 : 0) || b.progress - a.progress)); o.forEach((c, i) => (c.pos = i + 1)); }
   gap(a, b) { return Math.max(0, (b.progress - a.progress)) / Math.max(a.speed, 12); } // seconds a is behind b

@@ -2,7 +2,7 @@
 // transfer through springs and dampers, aero load, 8-speed gearbox and a limited-slip
 // rear axle. Performance is matched to real Formula 1 qualifying data around the lap:
 // about 3 g in slow corners, 5 g in fast ones and under heavy braking, 325 km/h on the straights.
-import { GRIP, DRAGF, GRIP_E, DRAG_E, ROUGH, SURF } from './surface.js';
+import { GRIP, DRAGF, GRIP_E, DRAG_E, WETS, ROUGH, SURF } from './surface.js';
 
 const G = 9.81, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -47,11 +47,11 @@ export class Car {
       x: i < 2 ? spec.a : -spec.b, y: (i % 2 ? -1 : 1) * (i < 2 ? spec.tf : spec.tr) / 2,
       X: i < 2 ? spec.vf : -spec.vr, Y: (i % 2 ? -1 : 1) * (i < 2 ? spec.vtf : spec.vtr) / 2,
       omega: 0, spin: 0, alpha: 0, kappa: 0, Fz: 0, Fx: 0, Fy: 0, ground: 0, comp: 0, lastComp: 0,
-      surf: 0, slip: 0, h: 0, brakeT: 0, heat: 0,
+      surf: 0, slip: 0, h: 0, brakeT: 0, heat: 0, wear: 0, temp: 1, g: 1, // worn: 0 to 1, tyre heat: 1 is right, g: what is left of the grip
     }));
     this.input = { steer: 0, throttle: 0, brake: 0, shift: 0 };
     this.assist = { tc: 1, abs: 1, esc: 1, counter: 1, auto: true };
-    this.grip = 1; this.tow = 0; this.dirty = 0; this.damageDrag = 0;
+    this.grip = 1; this.tyre = 0; this.tg = 1; this.wet = 0; /* tg: grip of the four tyres together, see tyres.js */ this.tow = 0; this.dirty = 0; this.damageDrag = 0;
     this.surfOut = { type: 0, h: 0, edge: 0 };
     this.easy = false; // firmer ground beside the road
     this.powerScale = 1; this.calm = 0; // calm: share of the steering range held back at very high speed
@@ -79,7 +79,7 @@ export class Car {
   }
   wheelRpm() { return Math.abs(this.w[2].omega + this.w[3].omega) * .5 * this.gearRatio(); }
   // lateral acceleration available at a given speed
-  latLimit(v) { return latCap(this.P, v, this.grip, this.dirty); }
+  latLimit(v) { return latCap(this.P, v, this.grip * this.tg, this.dirty); }
   steerLimit(v) {
     const P = this.P, vv = Math.max(v, 3);
     return Math.min(P.steerMax, Math.atan((P.a + P.b) * this.latLimit(vv) / (vv * vv)) + .060 - .018 * clamp((vv - 14) / 34, 0, 1)) * (1 - this.calm * clamp((vv - 45) / 25, 0, 1));
@@ -181,7 +181,7 @@ export class Car {
 
     // ---- brakes: pressure follows aero load so a full press sits near the limit
     const loadF = P.b / L * P.mass * G + dfF, loadR = P.a / L * P.mass * G + dfR;
-    const brakeTotal = this.brake * Math.min(1.16 * P.mu * this.grip * (loadF + loadR), P.brakeMax * P.mass) * P.R;
+    const brakeTotal = this.brake * Math.min(1.16 * P.mu * this.grip * this.tg * (loadF + loadR), P.brakeMax * P.mass) * P.R;
 
     // ---- tyres
     let FX = 0, FY = 0, MZ = 0; const hold = this.easy ? GRIP_E : GRIP, slow = this.easy ? DRAG_E : DRAGF;
@@ -195,7 +195,7 @@ export class Car {
       const at = -vt / den;
       w.alpha += (at - w.alpha) * (1 - Math.exp(-dt * (Math.abs(vl) + 3) / .32));
       const ap = front ? P.apF : P.apR;
-      const mu = P.mu * this.grip * hold[w.surf] * (1 - P.loadSens * (w.Fz / FZN - 1));
+      const mu = P.mu * this.grip * w.g * (this.wet ? hold[w.surf] * (1 - this.wet * (1 - WETS[w.surf])) : hold[w.surf]) * (1 - P.loadSens * (w.Fz / FZN - 1));
       const Fmax = Math.max(0, mu * w.Fz);
       // longitudinal slip, wheel speed solved semi-implicitly (the wheel is stiff at low speed)
       let brakeT = brakeTotal * (front ? P.brakeBias : 1 - P.brakeBias) * .5;

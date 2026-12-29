@@ -14,6 +14,8 @@ export class UI {
   show(id, on) { if (this.el[id].hidden === !on) return; this.el[id].hidden = !on; }
   toast(t, ms = 1700) { this.set('toast', t); this.cls('toast', 'on', true); clearTimeout(this.tt); this.tt = setTimeout(() => this.cls('toast', 'on', false), ms); }
   corner(t) { this.set('corner', t); this.cls('corner', 'on', true); clearTimeout(this.ct); this.ct = setTimeout(() => this.cls('corner', 'on', false), 1900); }
+  // the mark for a corner that has just been driven
+  mark(name, v) { this.txt.delete('corner'); const e = this.el.corner; e.textContent = name; const i = document.createElement('i'); i.textContent = v.toFixed(1); i.className = v >= 8 ? 'g' : v < 5 ? 'r' : ''; e.append(i); this.cls('corner', 'on', true); clearTimeout(this.ct); this.ct = setTimeout(() => this.cls('corner', 'on', false), 2300); }
   board(a, b, c, tone, ms = 5200) { this.set('b1', a); this.set('b2', b); this.set('b3', c); this.cls('b3', 'up', tone === 'up'); this.cls('b3', 'dn', tone === 'dn'); this.cls('board', 'on', true); clearTimeout(this.bt); this.bt = setTimeout(() => this.cls('board', 'on', false), ms); }
   rev(share) { const n = share < .55 ? 0 : Math.min(14, Math.floor((share - .55) / .43 * 14 + .5)); if (n === this.revN) return; this.revN = n; this.revs.forEach((e, i) => { e.className = i < n ? (i < 6 ? 'a' : i < 11 ? 'b' : 'c') : ''; }); }
   sectors(list) { const k = list.join(); if (this.sk === k) return; this.sk = k;[...this.el.secs.children].forEach((e, i) => (e.className = list[i] || '')); }
