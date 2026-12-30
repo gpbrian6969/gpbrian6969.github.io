@@ -1,16 +1,5 @@
-<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex"><title>...</title><pre id="out" style="white-space:pre-wrap"></pre><iframe id="f" style="width:420px;height:760px;border:0"></iframe><script type="module">
-// Temporary: the live game's own code saves to the real relays and finds the save again on a "new device" (the same page with an empty store)
-const out = document.getElementById('out'), f = document.getElementById('f'), say = t => { out.textContent += t + '\n'; }, nap = ms => new Promise(r => setTimeout(r, ms)), T = () => Math.round(performance.now()), until = async (q, n = 40000) => { const t = T(); while (!q()) { if (T() - t > n) throw new Error('too slow: ' + q); await nap(60); } return T() - t; };
-async function open(hash) {
-  f.src = 'about:blank'; await nap(200); f.src = '/race/' + hash; await until(() => f.contentWindow.game?.saves && f.contentDocument.readyState === 'complete' && f.contentWindow.game.dead); const w = f.contentWindow, g = w.game;
-  w.eval("import('/race/js/ui.js').then(m => { game.ui = new m.UI(); })"); await until(() => g.ui); for (const k of ['dress', 'stage', 'layout', 'drawMenu', 'applyQuality', 'applyRate']) g[k] = () => { }; g.state = 'menu'; w.document.getElementById('load')?.remove(); return [w, g, id => w.document.getElementById(id), q => w.document.querySelector(q)];
-}
-try {
-  const old = {}; for (const k of Object.keys(localStorage)) if (k.startsWith('gp5891.')) localStorage.removeItem(k);
-  let [w, g, $, q] = await open(''); g.garage.earn(5200, 2600); g.garage.buy('aero'); g.rename('Brian'); g.saves.open(); q('[data-a=begin]').click(); let ms = await until(() => g.saves.state === 'ok' && !g.saves.busy); const code = g.saves.side.code; say(`saved in ${ms} ms, copies ${g.saves.copies}, says: ${$('svst').textContent}; level ${g.garage.level}, points ${g.garage.cr}`); await nap(1500);
-  for (const k of Object.keys(localStorage)) if (k.startsWith('gp5891.')) localStorage.removeItem(k); [w, g, $, q] = await open('#save=' + code); say(`new device: level ${g.garage.level}, points ${g.garage.cr}`); g.saves.start('#save=' + code); ms = await until(() => /^載入 Brian/.test($('sh').textContent)); say(`found in ${ms} ms: ${$('sh').textContent} ${$('sbody').innerText.replace(/\s+/g, ' ')}`); q('#sbtn button').click(); await until(() => g.saves.state === 'ok' && !g.saves.busy); say(`loaded: ${g.net.name}, level ${g.garage.level}, points ${g.garage.cr}, aero ${g.garage.parts.aero}, copies ${g.saves.copies}`);
-  g.garage.earn(100, 100); ms = await until(() => !g.saves.side.want && g.saves.state === 'ok' && !g.saves.busy); say(`earned a little more: saved by itself after ${ms} ms, copies ${g.saves.copies}`); await nap(800); g.saves.open(); await nap(600);
-  if (new URLSearchParams(location.search).has('keep')) say('code ' + code); else { q('[data-a=stop]').click(); await nap(200); w.document.querySelectorAll('#sbtn button')[1].click(); await nap(3500); const r = await g.saves.home.load(code); say(`given up: ${r.got[0]?.gone === true} at ${r.got[0]?.urls.length} of ${r.up.length}; ${$('svno').textContent || 'nothing to complain'}`); }
-} catch (e) { say('FAILED ' + (e?.stack || e)); }
-say('done'); document.title = 'done';
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex"><title>...</title><pre id="out"></pre><script type="module">
+import * as K from '/race/js/keep.js'; const say = t => { document.getElementById('out').textContent += t + '\n'; };
+for (const c of ['WD9VZ520W3PW', 'JEAJF023K0JP']) { const r = await K.load(c); say(c + ' still at ' + (r.got[0]?.urls.length ?? 0) + ' of ' + r.up.length + ', ' + r.got[0]?.bytes?.length + ' bytes, from ' + new Date((r.got[0]?.at || 0) * 1000).toISOString()); const ok = await K.save(c, null); await new Promise(q => setTimeout(q, 1500)); const n = await K.load(c); say('  taken away at ' + ok.length + '; now: ' + n.got.map(g => (g.bytes === null ? 'empty' : g.bytes.length + ' bytes') + ' at ' + g.urls.length).join(', ')); }
+say('done');
 </script></html>
