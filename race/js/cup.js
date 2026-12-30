@@ -2,9 +2,11 @@
 import { CIRCUITS } from './circuits.js';
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4], SEASONS = { 4: [4, 0, 1, 7], 8: [4, 6, 3, 0, 2, 5, 1, 7], 12: [4, 6, 8, 11, 3, 0, 2, 5, 1, 7, 9, 10] };
 const ints = (L, n, lo, hi) => Array.isArray(L) && L.length === n && L.every(v => Number.isInteger(v) && v >= lo && v <= hi);
+// a season as it was stored, or null if anything about it cannot be right
+export const whole = q => (q && SEASONS[q.n] && Number.isInteger(q.r) && q.r > 0 && q.r <= q.n && [1, 2, 3, 5, 8].includes(q.laps) && [0, 1, 2, 3].includes(q.lv) && ints(q.pts, 8, 0, 25 * q.n) && ints(q.last, 8, 0, 8) && ints(q.wins, 8, 0, q.n) ? { n: q.n, r: q.r, laps: q.laps, lv: q.lv, pts: q.pts, wins: q.wins, last: q.last } : null);
 export class Cup {
   // drivers: 0 is the player, the others are the computer's in their usual order
-  constructor(store) { this.store = store; const q = store.get('cup', null); this.q = q && SEASONS[q.n] && Number.isInteger(q.r) && q.r > 0 && q.r <= q.n && ints(q.pts, 8, 0, 25 * q.n) && ints(q.last, 8, 0, 8) && ints(q.wins, 8, 0, q.n) ? q : null; }
+  constructor(store) { this.store = store; this.q = whole(store.get('cup', null)); }
   get on() { return !!this.q; } // a season has been started
   get over() { return !!this.q && this.q.r >= this.q.n; }
   round() { return this.on ? this.q.r : 0; }

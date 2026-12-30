@@ -8,7 +8,7 @@ export const PARTS = [
   { k: 'brk', name: '煞車', text: '高速時煞得更短', pts: 8, f: (P, n) => { P.brakeMax *= 1 + .035 * n; } },
   { k: 'sus', name: '懸吊', text: '抓地力更好', pts: 16, f: (P, n) => { P.mu *= 1 + .009 * n; } },
 ];
-export const COST = [0, 1200, 3500, 8000], NEED = [0, 1, 4, 8]; // price of a stage, and the driver's level from which it is for sale
+export const COST = [0, 1200, 3500, 8000], NEED = [0, 1, 4, 8], START = 1500; // price of a stage, and the driver's level from which it is for sale; points to begin with
 export const TUNE = [
   { k: 'wing', name: '下壓力', ends: ['少', '多'], text: '多：彎裡快，直線慢。少：反過來。', f: (P, v) => { P.kl *= 1 + .030 * v; P.kd *= 1 + .034 * v; } },
   { k: 'gears', name: '齒比', ends: ['短', '長'], text: '短：加速快，極速低。長：反過來。', f: (P, v) => { P.gearTop = P.gearTop.map((t, i) => t * (1 + .013 * v * (.6 + i * .06))); } },
@@ -16,7 +16,7 @@ export const TUNE = [
 ];
 export const levelOf = xp => { let n = 1; while (xp >= need(n + 1)) n++; return n; }, need = n => Math.round(700 * Math.pow(n - 1, 1.55) / 50) * 50;
 export class Garage {
-  constructor(store) { this.store = store; const q = store.get('garage', null) || {}, int = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(Math.round(v), lo, hi) : d); this.cr = int(q.cr, 0, 1e7, 1500); this.xp = int(q.xp, 0, 1e7, 0); this.parts = {}; for (const p of PARTS) this.parts[p.k] = int(q.parts?.[p.k], 0, 3, 0); this.tune = {}; for (const t of TUNE) this.tune[t.k] = int(q.tune?.[t.k], -2, 2, 0); this.paint = clean(q.paint); }
+  constructor(store) { this.store = store; const q = store.get('garage', null) || {}, int = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(Math.round(v), lo, hi) : d); this.cr = int(q.cr, 0, 1e7, START); this.xp = int(q.xp, 0, 1e7, 0); this.parts = {}; for (const p of PARTS) this.parts[p.k] = int(q.parts?.[p.k], 0, 3, 0); this.tune = {}; for (const t of TUNE) this.tune[t.k] = int(q.tune?.[t.k], -2, 2, 0); this.paint = clean(q.paint); }
   save() { this.store.set('garage', { cr: this.cr, xp: this.xp, parts: this.parts, tune: this.tune, paint: this.paint }); }
   get level() { return levelOf(this.xp); }
   get index() { return 800 + PARTS.reduce((s, p) => s + p.pts * this.parts[p.k], 0); }
