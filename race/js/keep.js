@@ -1,8 +1,9 @@
 // Saves in the cloud, for the website. The record is sealed on the phone with a key made from the save code; public relays (Nostr, NIP-78) in several
 // parts of the world each keep a copy. They see neither what it is nor whose it is, and whoever has the code has the save. Nothing to sign up for.
 import { schnorr, qr } from '../lib/seal.min.js';
-// Relays that took such a record, gave it back and still had others that were more than two years old. Tried out from the site on 2026-12-30.
-const HOSTS = ['relay.primal.net', 'offchain.pub', 'relay.nostr.net', 'nostr-01.yakihonne.com', 'relay.nostr.wirednet.jp', 'x.kojira.io', 'relay.notoshi.win', 'nostr.data.haus', 'relay.ditto.pub', 'nostr.stakey.net'].map(h => 'wss://' + h);
+// Relays that took such a record, gave it back, let go of the version before, and still had records of others that were more than two years old.
+// Tried out from the site on 2026-12-30.
+const HOSTS = ['relay.primal.net', 'offchain.pub', 'relay.nostr.net', 'nostr-01.yakihonne.com', 'relay.nostr.wirednet.jp', 'x.kojira.io', 'relay.notoshi.win', 'nostr.data.haus', 'purplerelay.com', 'nostr.stakey.net'].map(h => 'wss://' + h);
 const KIND = 30078, NAME = 'race-save', SALT = 'gpbrian6969.github.io/race save 1', TURNS = 200000, te = new TextEncoder(), hex = b => [...b].map(v => v.toString(16).padStart(2, '0')).join(''), b64 = b => { let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); }, nap = ms => new Promise(r => setTimeout(r, ms));
 
 // ---- the code: eleven random characters, and one that gives a slip of the finger away. No I, L, O or U, they look like others
