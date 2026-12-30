@@ -1,0 +1,11 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex"><title>...</title><pre id="out"></pre><div id="q" style="width:200px"></div><script type="module">
+import * as K from './js/keep.js'; const say = t => { document.getElementById('out').textContent += t + '\n'; }, T = () => performance.now(), H = L => L.length + ' ' + L.map(u => u.slice(6)).join(' '), same = (a, b) => a && a.length === b.length && a.every((v, i) => v === b[i]), rnd = n => crypto.getRandomValues(new Uint8Array(n)), Q = new URLSearchParams(location.search);
+const code = Q.get('c') || K.newCode(); say('code ' + code + ' ' + JSON.stringify(K.readCode(code)) + ' ' + K.link(code)); document.getElementById('q').innerHTML = K.picture(K.link(code)); let t = T();
+if (Q.get('c')) { const r = await K.load(code); say('read back after a while ' + Math.round(T() - t) + ' ms; answered ' + H(r.up) + '\n' + r.got.map(g => `${g.bytes?.length} bytes from ${new Date(g.at * 1000).toISOString()} at ${H(g.urls)}`).join('\n')); }
+else {
+  const a = rnd(1400), b = rnd(1500); const ok = await K.save(code, a); say('saved ' + Math.round(T() - t) + ' ms at ' + H(ok)); await new Promise(r => setTimeout(r, 1500)); t = T(); let r = await K.load(code); say('loaded ' + Math.round(T() - t) + ' ms; answered ' + H(r.up) + '; right: ' + same(r.got[0]?.bytes, a) + ' at ' + H(r.got[0]?.urls || []));
+  t = T(); const ok2 = await K.save(code, b); say('saved again ' + Math.round(T() - t) + ' ms at ' + H(ok2)); await new Promise(r => setTimeout(r, 1500)); r = await K.load(code); say('versions ' + r.got.length + '; newest right: ' + same(r.got[0]?.bytes, b) + ' at ' + H(r.got[0]?.urls || []) + '; older at ' + r.got.slice(1).map(g => H(g.urls)).join(' / '));
+  const none = K.newCode(); t = T(); r = await K.load(none); say('unknown code ' + Math.round(T() - t) + ' ms; answered ' + r.up.length + ' found ' + r.got.length);
+}
+say('done'); document.title = 'done';
+</script></html>
