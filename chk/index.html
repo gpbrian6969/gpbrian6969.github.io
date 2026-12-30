@@ -3,7 +3,7 @@
 const out = document.getElementById('out'), f = document.getElementById('f'), say = t => { out.textContent += t + '\n'; }, nap = ms => new Promise(r => setTimeout(r, ms)), T = () => Math.round(performance.now()), until = async (q, n = 40000) => { const t = T(); while (!q()) { if (T() - t > n) throw new Error('too slow: ' + q); await nap(60); } return T() - t; };
 async function open(hash) {
   f.src = 'about:blank'; await nap(200); f.src = '/race/' + hash; await until(() => f.contentWindow.game?.saves && f.contentDocument.readyState === 'complete' && f.contentWindow.game.dead); const w = f.contentWindow, g = w.game;
-  w.eval("import('./js/ui.js').then(m => { game.ui = new m.UI(); })"); await until(() => g.ui); for (const k of ['dress', 'stage', 'layout', 'drawMenu', 'applyQuality', 'applyRate']) g[k] = () => { }; g.state = 'menu'; w.document.getElementById('load')?.remove(); return [w, g, id => w.document.getElementById(id), q => w.document.querySelector(q)];
+  w.eval("import('/race/js/ui.js').then(m => { game.ui = new m.UI(); })"); await until(() => g.ui); for (const k of ['dress', 'stage', 'layout', 'drawMenu', 'applyQuality', 'applyRate']) g[k] = () => { }; g.state = 'menu'; w.document.getElementById('load')?.remove(); return [w, g, id => w.document.getElementById(id), q => w.document.querySelector(q)];
 }
 try {
   const old = {}; for (const k of Object.keys(localStorage)) if (k.startsWith('gp5891.')) localStorage.removeItem(k);
